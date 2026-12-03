@@ -10,6 +10,7 @@ import { PortfolioPage } from './components/portfolio/PortfolioPage';
 import { PortfolioTabId } from './components/portfolio/PortfolioTabs';
 import { usePortfolioHoldings } from './hooks/usePortfolioHoldings';
 import { getVaultKey } from './vaultMeta';
+import { fetchSpotPrices, priceKey } from './spotPrices';
 import { wagmiConfig, subscribeWalletStatus, getWalletStatus, WalletStatus, connectWallet } from '../wallet/wallet';
 import { TopNav } from './components/shell/TopNav';
 import { Crumb } from './components/shell/Breadcrumbs';
@@ -74,7 +75,42 @@ export const YearnDashboard: React.FC<EarnMountOptions> = ({
     loadVaults();
   }, [loadVaults]);
 
-  const holdings = usePortfolioHoldings(vaults, walletStatus.address);
+  // Deposit-asset prices, fetched after the list is shown: live vaults with
+  // the largest TVL first, retired and hidden ones last.
+  const [prices, setPrices] = useState<Record<string, number>>({});
+  useEffect(() => {
+    const unpriced = vaults.filter((vault) => !vault.tvl?.price && vault.token?.address);
+    if (unpriced.length === 0) return;
+    const rank = (vault: YearnVault) => (vault.info?.isRetired || vault.info?.isHidden ? 1 : 0);
+    unpriced.sort((a, b) => rank(a) - rank(b) || (b.tvl?.tvl || 0) - (a.tvl?.tvl || 0));
+    let cancelled = false;
+    fetchSpotPrices(unpriced.map((vault) => ({ chainId: vault.chainID, address: vault.token.address })))
+      .then((found) => {
+        if (!cancelled) setPrices((prev) => ({ ...prev, ...found }));
+      })
+      .catch((err) => console.warn('[YearnDashboard] Prices unavailable:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [vaults]);
+
+  const pricedVaults = useMemo(() => {
+    if (Object.keys(prices).length === 0) return vaults;
+    return vaults.map((vault) => {
+      if (vault.tvl?.price || !vault.token?.address) return vault;
+      const price = prices[priceKey(vault.chainID, vault.token.address)];
+      return price ? { ...vault, tvl: { ...vault.tvl, price } } : vault;
+    });
+  }, [vaults, prices]);
+
+  const holdings = usePortfolioHoldings(pricedVaults, walletStatus.address);
+
+  /** The open vault as it is now: its price may have come in after it was opened. */
+  const currentVault = useMemo(() => {
+    if (!selectedVault) return null;
+    const key = getVaultKey(selectedVault);
+    return pricedVaults.find((vault) => getVaultKey(vault) === key) ?? selectedVault;
+  }, [selectedVault, pricedVaults]);
 
   const handleListStateChange = useCallback(
     (next: VaultsListState) => {
@@ -146,16 +182,16 @@ export const YearnDashboard: React.FC<EarnMountOptions> = ({
       />
 
       <PageContainer className="y-page">
-        {activeView === 'vault-detail' && selectedVault && (
+        {activeView === 'vault-detail' && currentVault && (
           <VaultDetailPage
-            vault={selectedVault}
+            vault={currentVault}
             walletAddress={walletStatus.address}
             walletChainId={walletStatus.chainId}
             canSign={walletStatus.isConnected}
-            position={holdings.positions.find((p) => p.key === getVaultKey(selectedVault))}
+            position={holdings.positions.find((p) => p.key === getVaultKey(currentVault))}
             onConnectWallet={handleConnectWallet}
             onBalancesChanged={holdings.refresh}
-            vaults={vaults}
+            vaults={pricedVaults}
             onSelectVault={handleOpenVaultDetail}
             onOpenActivity={() => {
               setActiveView('portfolio');
@@ -168,7 +204,7 @@ export const YearnDashboard: React.FC<EarnMountOptions> = ({
         {activeView === 'portfolio' && (
           <PortfolioPage
             holdings={holdings}
-            vaults={vaults}
+            vaults={pricedVaults}
             walletAddress={walletStatus.address}
             // A wallet selected to view only still has its positions shown.
             isConnected={!!walletStatus.address}
@@ -185,7 +221,7 @@ export const YearnDashboard: React.FC<EarnMountOptions> = ({
 
         {activeView === 'vaults' && (
           <VaultsListView
-            vaults={vaults}
+            vaults={pricedVaults}
             isLoading={isLoading}
             error={error ? t(error) : null}
             state={listState}

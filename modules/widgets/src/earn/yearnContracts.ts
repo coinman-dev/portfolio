@@ -67,6 +67,13 @@ export const ERC4626_ABI = [
   },
   {
     type: 'function',
+    name: 'totalAssets',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'uint256' }],
+  },
+  {
+    type: 'function',
     name: 'deposit',
     stateMutability: 'nonpayable',
     inputs: [
