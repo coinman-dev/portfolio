@@ -4,6 +4,7 @@ import { YearnVault } from '../types';
 import { getVaultKey } from '../vaultMeta';
 import { wagmiConfig } from '../../wallet/wallet';
 import { ERC20_ABI, ERC4626_ABI } from '../yearnContracts';
+import { fetchSpotPrices, priceKey } from '../spotPrices';
 
 /** Multicall payload size. Large enough to keep RPC round-trips low, small
  *  enough that a failing batch stays cheap. */
@@ -29,6 +30,24 @@ export interface PortfolioHoldings {
 }
 
 const EMPTY_HOLDINGS: Record<string, number> = {};
+
+/** What the chain says about one held vault; valued later, when prices are in. */
+interface ScannedPosition {
+  key: string;
+  shares: bigint;
+  assets: bigint;
+  /** The vault's total assets, for a price from Kong's TVL when none is quoted. */
+  totalAssets?: bigint;
+}
+
+/** USD per deposit-asset unit: the quoted price, else Kong's TVL over the vault's assets. */
+function assetPrice(vault: YearnVault, quoted: number | undefined, totalAssets?: bigint): number {
+  if (vault.tvl?.price) return vault.tvl.price;
+  if (quoted) return quoted;
+  const decimals = vault.token.decimals || 18;
+  const units = totalAssets ? Number(totalAssets) / 10 ** decimals : 0;
+  return units > 0 && vault.tvl?.tvl > 0 ? vault.tvl.tvl / units : 0;
+}
 
 interface ShareSource {
   chainId: number;
@@ -103,18 +122,26 @@ export function usePortfolioHoldings(
   vaults: YearnVault[],
   walletAddress?: string
 ): PortfolioHoldings {
-  const [positions, setPositions] = useState<PortfolioPosition[]>([]);
+  const [scanned, setScanned] = useState<ScannedPosition[]>([]);
+  const [quoted, setQuoted] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [nonce, setNonce] = useState(0);
   const runIdRef = useRef(0);
 
   const refresh = useCallback(() => setNonce((value) => value + 1), []);
 
+  // The list is replaced when prices arrive; only a different set of vaults
+  // needs the chain scanned again.
+  const vaultsRef = useRef(vaults);
+  vaultsRef.current = vaults;
+  const vaultSet = useMemo(() => vaults.map(getVaultKey).join('|'), [vaults]);
+
   useEffect(() => {
     const runId = ++runIdRef.current;
+    const vaults = vaultsRef.current;
 
     if (!walletAddress || vaults.length === 0) {
-      setPositions([]);
+      setScanned([]);
       setIsLoading(false);
       return;
     }
@@ -251,29 +278,69 @@ export function usePortfolioHoldings(
           }
         }
 
-        const next: PortfolioPosition[] = held.map((vault) => {
+        // Pass 5 — total assets, for valuing a position whose asset has no quoted price.
+        const totals = new Map<string, bigint>();
+        if (
+          !(await readAll(
+            held.map((vault) => ({ chainId: vault.chainID, vault })),
+            ({ vault }) => ({
+              chainId: vault.chainID as any,
+              address: vault.address as `0x${string}`,
+              abi: ERC4626_ABI,
+              functionName: 'totalAssets' as const,
+            }),
+            ({ vault }, value) => totals.set(getVaultKey(vault), value)
+          ))
+        ) {
+          return;
+        }
+
+        const next: ScannedPosition[] = held.map((vault) => {
           const key = getVaultKey(vault);
           const shares = sharesByKey.get(key) as bigint;
           // Both on-chain conversions failed: the API's price per share beats
           // assuming 1:1 (st-yCRV trades at ~2.6 per share).
           const assets = assetsByKey.get(key) ?? apiSharesToAssets(vault, shares);
-          const decimals = vault.token.decimals || 18;
-          const amount = Number(assets) / 10 ** decimals;
-          return { vault, key, shares, assets, usdValue: amount * (vault.tvl?.price || 0) };
+          return { key, shares, assets, totalAssets: totals.get(key) };
         });
+        setScanned(next);
 
-        next.sort((a, b) => b.usdValue - a.usdValue);
-        setPositions(next);
+        // Prices of what is held, asked for on their own: the whole list's
+        // prices may still be on their way.
+        const unpriced = held.filter((vault) => !vault.tvl?.price && vault.token?.address);
+        if (unpriced.length > 0) {
+          const found = await fetchSpotPrices(
+            unpriced.map((vault) => ({ chainId: vault.chainID, address: vault.token.address }))
+          );
+          if (!isStale()) setQuoted((prev) => ({ ...prev, ...found }));
+        }
       } catch (err) {
         console.warn('[usePortfolioHoldings] Balance scan failed:', err);
-        if (!isStale()) setPositions([]);
+        if (!isStale()) setScanned([]);
       } finally {
         if (!isStale()) setIsLoading(false);
       }
     };
 
     void scan();
-  }, [vaults, walletAddress, nonce]);
+  }, [vaultSet, walletAddress, nonce]);
+
+  const positions = useMemo(() => {
+    const byKey = new Map(vaults.map((vault) => [getVaultKey(vault), vault]));
+    const out: PortfolioPosition[] = [];
+    for (const item of scanned) {
+      const vault = byKey.get(item.key);
+      if (!vault) continue;
+      const price = assetPrice(
+        vault,
+        vault.token?.address ? quoted[priceKey(vault.chainID, vault.token.address)] : undefined,
+        item.totalAssets
+      );
+      const amount = Number(item.assets) / 10 ** (vault.token.decimals || 18);
+      out.push({ vault, key: item.key, shares: item.shares, assets: item.assets, usdValue: amount * price });
+    }
+    return out.sort((a, b) => b.usdValue - a.usdValue);
+  }, [scanned, vaults, quoted]);
 
   const holdings = useMemo(() => {
     if (positions.length === 0) return EMPTY_HOLDINGS;

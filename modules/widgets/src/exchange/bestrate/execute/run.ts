@@ -19,7 +19,8 @@ export type RunStep = 'reset' | 'approve' | 'swap';
 
 export interface RunProgress {
   step: RunStep;
-  state: 'wallet' | 'pending' | 'done';
+  /** `checking`: the swap is dry-run (after a fresh approval, until the RPC shows it). */
+  state: 'checking' | 'wallet' | 'pending' | 'done';
   hash?: Hex;
 }
 
@@ -41,6 +42,39 @@ export async function pendingApprovals(plan: ExecPlan): Promise<RunStep[]> {
   if (allowance >= plan.amount) return [];
   // USDT and a few others refuse to change a non-zero allowance directly.
   return allowance > 0n ? ['reset', 'approve'] : ['approve'];
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** How long to wait for the RPC to report a fresh approval, and how often to look. */
+const ALLOWANCE_WAIT_MS = 30_000;
+const ALLOWANCE_POLL_MS = 2_000;
+/** About one Ethereum block: a second dry run after a lagging node catches up. */
+const DRY_RUN_RETRY_MS = 12_000;
+
+/**
+ * Public RPCs spread requests over several nodes, and one of them may not
+ * have the approval's block yet even though another gave its receipt. Waits
+ * until the allowance reads as granted (or the time runs out; the dry run
+ * then decides).
+ */
+async function waitForAllowance(client: PublicClient, plan: ExecPlan): Promise<void> {
+  const deadline = Date.now() + ALLOWANCE_WAIT_MS;
+  while (Date.now() < deadline) {
+    try {
+      const allowance = (await client.readContract({
+        address: plan.token as Hex,
+        abi: ERC20_ABI,
+        functionName: 'allowance',
+        args: [plan.user, plan.spender as Hex],
+      })) as bigint;
+      if (allowance >= plan.amount) return;
+    } catch {
+      // A failed read is retried like a stale one.
+    }
+    await sleep(ALLOWANCE_POLL_MS);
+  }
+  diag('warn', 'BESTRATE', `${plan.providerName}: the approval still does not show after ${ALLOWANCE_WAIT_MS / 1000}s`);
 }
 
 async function send(
@@ -89,19 +123,32 @@ export async function runPlan(
     data: encodeFunctionData({ abi: ERC20_ABI, functionName: 'approve', args: [plan.spender as Hex, amount] }),
     value: 0n,
   });
-  for (const step of await pendingApprovals(plan)) {
+  const approvals = await pendingApprovals(plan);
+  for (const step of approvals) {
     await send(plan, step, approveTx(step === 'reset' ? 0n : plan.amount), onProgress);
   }
 
   // With the allowance in place the swap can be tried for real, without sending.
   // One client type for all wallet networks (the union of 16 chain clients is too big for TypeScript).
   const client = getPublicClient(wagmiConfig, { chainId: plan.chainId as any }) as unknown as PublicClient;
+  const justApproved = approvals.length > 0;
+  onProgress({ step: 'swap', state: 'checking' });
+  if (justApproved) await waitForAllowance(client, plan);
+  const dryRun = () => client.call({ account: plan.user, to: plan.tx.to, data: plan.tx.data, value: plan.tx.value });
+  const wouldFail = (err: any) =>
+    new Error(tr('The swap would fail right now ({reason}). It was not sent.', { reason: err?.shortMessage ?? err?.message ?? err }));
   try {
-    await client.call({ account: plan.user, to: plan.tx.to, data: plan.tx.data, value: plan.tx.value });
-  } catch (err: any) {
-    throw new Error(
-      tr('The swap would fail right now ({reason}). It was not sent.', { reason: err?.shortMessage ?? err?.message ?? err })
-    );
+    await dryRun();
+  } catch (first: any) {
+    // Right after an approval a revert may only mean a node a block behind.
+    if (!justApproved) throw wouldFail(first);
+    diag('warn', 'BESTRATE', `${plan.providerName} dry run reverted right after the approval; trying again in a block`);
+    await sleep(DRY_RUN_RETRY_MS);
+    try {
+      await dryRun();
+    } catch (err: any) {
+      throw wouldFail(err);
+    }
   }
   return send(plan, 'swap', plan.tx, onProgress);
 }

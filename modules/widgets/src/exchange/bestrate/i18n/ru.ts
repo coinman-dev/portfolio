@@ -228,6 +228,7 @@ export const RU: Record<string, string> = {
   'the {symbol} approval is missing or too small.': 'одобрения на {symbol} нет или оно слишком мало.',
   'The {step} transaction reverted ({hash}).': 'Транзакция «{step}» отменена сетью ({hash}).',
   'The connected wallet changed — review the swap again.': 'Подключённый кошелёк сменился — проверьте обмен заново.',
+  'checking the swap…': 'проверка обмена…',
   'The swap would fail right now ({reason}). It was not sent.': 'Обмен сейчас не пройдёт ({reason}). Он не отправлен.',
   'still in progress after an hour — check the explorer': 'всё ещё в процессе спустя час — проверьте в обозревателе',
 

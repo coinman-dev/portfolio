@@ -704,6 +704,7 @@
   color: var(--br-good);
 }
 
+.br-exec__steps li.is-checking,
 .br-exec__steps li.is-wallet,
 .br-exec__steps li.is-pending {
   color: var(--br-accent);

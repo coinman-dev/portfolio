@@ -279,7 +279,9 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
                     )}
                   </span>
                   <span className="br-muted">
-                    {state === 'wallet'
+                    {state === 'checking'
+                      ? t('checking the swap…')
+                      : state === 'wallet'
                       ? t('confirm in wallet…')
                       : state === 'pending'
                         ? t('waiting for the block…')
