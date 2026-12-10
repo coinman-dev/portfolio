@@ -169,8 +169,18 @@ export const NETWORK_ADAPTERS: Record<OneKeyNetwork, NetworkAdapter> = {
     available: (r) => !!r?.stellar,
     connect: async (r) => String((await r.stellar.getAddress())?.address ?? ''),
   },
+  // OneKey's own algorand.connect() sends `algo_requestAccounts`, which the
+  // OneKey app rejects ("Method not supported"); the app answers `connect`
+  // and `accounts` (ProviderApiAlgo), each with a list of addresses.
   algorand: {
     available: (r) => !!r?.algorand,
-    connect: async (r) => String((await r.algorand.connect())?.address ?? ''),
+    async connect(r) {
+      if (typeof r.algorand.request !== 'function') return String((await r.algorand.connect())?.address ?? '');
+      return first(await r.algorand.request({ method: 'connect' }));
+    },
+    async silent(r) {
+      if (typeof r.algorand.request !== 'function') return '';
+      return first(await r.algorand.request({ method: 'accounts' }));
+    },
   },
 };
