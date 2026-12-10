@@ -1907,3 +1907,25 @@ body.show-cur-price .col-cur-price {
     font-weight: 400;
     font-size: 12px;
 }
+
+/* Dash Core / OneKey windows: never taller than the window; the body scrolls, header and buttons stay. */
+.dashcore-modal {
+    display: flex;
+    flex-direction: column;
+    max-height: 100%;
+}
+/* The menu, tab and status bars sit above every modal (z-index 9998+):
+   keep these windows between them (24 + 27 px on top, 26 px below). */
+.modal:has(> .dashcore-modal) {
+    box-sizing: border-box;
+    padding: 61px 0 34px;
+}
+.dashcore-modal > .modal-header,
+.dashcore-modal > .modal-footer {
+    flex: none;
+}
+.dashcore-modal > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
