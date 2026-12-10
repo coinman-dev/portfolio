@@ -42,6 +42,61 @@ const BLOCKCHAINS: Record<number, string> = {
 };
 
 /**
+ * 1Click blockchain code → the network name near.com uses in its links
+ * (near.com/swap?from=SYMBOL:network&to=…). near-intents.org moved there and
+ * closes on 30 June 2026.
+ */
+const NEAR_COM_NETWORKS: Record<string, string> = {
+  eth: 'eth',
+  arb: 'arbitrum',
+  base: 'base',
+  bsc: 'bsc',
+  pol: 'polygon',
+  op: 'optimism',
+  avax: 'avalanche',
+  gnosis: 'gnosis',
+  bera: 'berachain',
+  monad: 'monad',
+  xlayer: 'layerx',
+  plasma: 'plasma',
+  scroll: 'scroll',
+  hood: 'hood',
+  tron: 'tron',
+  sol: 'solana',
+  btc: 'bitcoin',
+  zec: 'zcash',
+  dash: 'dash',
+  ltc: 'litecoin',
+  doge: 'dogecoin',
+  bch: 'bitcoincash',
+  xrp: 'xrpledger',
+  sui: 'sui',
+  starknet: 'starknet',
+  ton: 'ton',
+};
+
+/** near.com's symbol for a 1Click token: the few that differ are renamed. */
+function nearComSymbol(token: { symbol: string; blockchain: string }): string {
+  const symbol = token.symbol.replace(/_?\(DEPRECATED\)$/, '');
+  if (symbol === 'WETH' && ['eth', 'arb', 'gnosis'].includes(token.blockchain)) return 'wETH';
+  if (symbol === 'USDT0' && token.blockchain === 'arb') return 'USDT';
+  return symbol;
+}
+
+/**
+ * near.com's swap page with the pair chosen (the plain page when a side has
+ * no link name). It is behind a sign-in that drops the query of a direct
+ * /swap link, so the link goes through /login?redirect=…: near.com goes on
+ * to that page with its query after the sign-in, and at once when signed in.
+ */
+function nearComUrl(from: any, to: any): string {
+  const side = (t: any) => (NEAR_COM_NETWORKS[t.blockchain] ? `${nearComSymbol(t)}:${NEAR_COM_NETWORKS[t.blockchain]}` : null);
+  const [a, b] = [side(from), side(to)];
+  const swap = a && b ? `/swap?${new URLSearchParams({ from: a, to: b })}` : '/swap';
+  return `https://near.com/login?${new URLSearchParams({ redirect: swap })}`;
+}
+
+/**
  * 1Click refuses the usual EVM stand-in (0x…dEaD, a burn address) as
  * recipient or refund address; quotes without a wallet use this one instead.
  */
@@ -61,7 +116,7 @@ function oneClickTokens(): Promise<any[]> {
   return tokens;
 }
 
-async function assetOf(req: QuoteRequest, side: 'from' | 'to'): Promise<string> {
+async function assetOf(req: QuoteRequest, side: 'from' | 'to'): Promise<any> {
   const chain = side === 'from' ? req.fromChain : req.toChain;
   const token = side === 'from' ? req.fromToken : req.toToken;
   const code = BLOCKCHAINS[chain.id];
@@ -79,7 +134,7 @@ async function assetOf(req: QuoteRequest, side: 'from' | 'to'): Promise<string> 
       : !!t.contractAddress && same(t.contractAddress, token.address))
   );
   if (!match) throw new NoRoute(tr('{symbol} on {chain} is not supported', { symbol: token.symbol, chain: chain.name }));
-  return match.assetId;
+  return match;
 }
 
 export function nearFeePct(req: QuoteRequest): number {
@@ -92,7 +147,9 @@ export const nearProvider: Provider = {
   id: 'near',
   name: 'NEAR Intents',
   async quote(req, signal) {
-    const [originAsset, destinationAsset] = await Promise.all([assetOf(req, 'from'), assetOf(req, 'to')]);
+    const [origin, destination] = await Promise.all([assetOf(req, 'from'), assetOf(req, 'to')]);
+    const originAsset: string = origin.assetId;
+    const destinationAsset: string = destination.assetId;
     const body = await getJson(`${ONE_CLICK}/quote`, {
       method: 'POST',
       signal,
@@ -135,7 +192,7 @@ export const nearProvider: Provider = {
         fees: [],
         durationSec: quote.timeEstimate,
         reliability: 2,
-        site: { name: 'near-intents.org', url: 'https://near-intents.org/' },
+        site: { name: 'near.com', url: nearComUrl(origin, destination) },
       },
     ];
   },
