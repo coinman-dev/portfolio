@@ -52,10 +52,33 @@ const EXTRA_COINS: ExtraCoin[] = [
   extraCoin(XRP_CHAIN_ID, 'xrp', 'XRP Ledger', 'XRP', `${CG_IMAGES}/44/standard/xrp-symbol-white-128.png`, 'https://xrpscan.com', 'ripple', 'XRPL', 6),
 ];
 const extraOf = (chainId: number) => EXTRA_COINS.find((coin) => coin.chain.id === chainId);
-export const isExtraChain = (chainId: number) => Boolean(extraOf(chainId));
+
+/**
+ * Starknet, also missing from LI.FI. Its fee coin STRK is a token contract like
+ * any other, so it stands in as the "native" coin (as NEAR Intents lists it).
+ * Tokens and prices come from Layerswap's network list.
+ */
+export const STARKNET_CHAIN_ID = 30000000000006;
+const STRK_ADDRESS = '0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d';
+export const STARKNET_CHAIN: BrChain = {
+  id: STARKNET_CHAIN_ID,
+  key: 'starknet',
+  name: 'Starknet',
+  type: 'STARKNET',
+  logo: 'https://cdn.layerswap.io/layerswap/networks/starknet_mainnet.png',
+  nativeSymbol: 'STRK',
+  nativeAddress: STRK_ADDRESS,
+  explorer: 'https://voyager.online',
+};
+
+/** Starknet addresses are field elements: written with or without leading zeros. */
+export const starknetAddress = (address: string) =>
+  `0x${address.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
+
+export const isExtraChain = (chainId: number) => Boolean(extraOf(chainId)) || chainId === STARKNET_CHAIN_ID;
 
 /** Shown first, in this order; the rest follow by name. */
-const POPULAR = [1, 42161, 8453, 56, 10, 137, 43114, 728126428, 1151111081099710, 20000000000001, DASH_CHAIN_ID, LTC_CHAIN_ID];
+const POPULAR = [1, 42161, 8453, 56, 10, 137, 43114, 728126428, 1151111081099710, 20000000000001, DASH_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID];
 
 let chainsCache: { at: number; promise: Promise<BrChain[]> } | null = null;
 /** The last list LI.FI returned (or the one saved by a previous run): used while LI.FI is down. */
@@ -114,6 +137,7 @@ export function fetchChains(): Promise<BrChain[]> {
           explorer: String(c.metamask?.blockExplorerUrls?.[0] ?? '').replace(/\/+$/, '') || undefined,
         }));
       for (const coin of EXTRA_COINS) if (!chains.some((c) => c.id === coin.chain.id)) chains.push(coin.chain);
+      if (!chains.some((c) => c.id === STARKNET_CHAIN_ID)) chains.push(STARKNET_CHAIN);
       const rank = (id: number) => {
         const i = POPULAR.indexOf(id);
         return i === -1 ? POPULAR.length : i;
@@ -274,11 +298,54 @@ async function extraTokens(coin: ExtraCoin): Promise<BrToken[]> {
   ];
 }
 
+/** The tokens Layerswap bridges on Starknet, with its USD prices. */
+const STARKNET_TOKENS: Array<[symbol: string, name: string, address: string, decimals: number]> = [
+  ['STRK', 'Starknet', STRK_ADDRESS, 18],
+  ['ETH', 'Ether', '0x049d36570d4e46f48e99674bd3fcc84644ddd6b96f7c741b1562b82f9e004dc7', 18],
+  ['USDC', 'USD Coin', '0x033068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb', 6],
+  ['USDC.e', 'Bridged USDC', '0x053c91253bc9682c04929ca02ed00b3e423f6710d2ee7e0d5ebb06f3ecf368a8', 6],
+  ['USDT', 'Tether USD', '0x068f5c6a61780768455de69077e07e89787839bf8166decfbf92b645209c0fb8', 6],
+  ['WBTC', 'Wrapped BTC', '0x03fe2b97c1fd336e750087d68b9b867997fd64a2661ff3ca5a7c771641e8e7ac', 8],
+  ['DAI', 'Dai', '0x05574eb6b8789a91466f902c380d978e472db68170ff82a5b650b95a58ddf4ad', 18],
+];
+
+async function starknetTokens(): Promise<BrToken[]> {
+  // Prices (and any token Layerswap adds) from its network list; the list
+  // above still serves when Layerswap does not answer, unpriced.
+  const listed = new Map<string, any>();
+  try {
+    const res = await fetch('https://api.layerswap.io/api/v2/networks', { signal: AbortSignal.timeout(15_000) });
+    const network = ((await res.json())?.data ?? []).find((n: any) => n.name === 'STARKNET_MAINNET');
+    for (const t of network?.tokens ?? []) if (t.contract) listed.set(starknetAddress(t.contract), t);
+  } catch (err) {
+    console.warn('[BestRate] Starknet token prices unavailable:', err);
+  }
+  const known = new Set(STARKNET_TOKENS.map(([, , address]) => address));
+  const extra = [...listed.entries()]
+    .filter(([address]) => !known.has(address))
+    .map(([address, t]) => [String(t.symbol), String(t.display_asset ?? t.symbol), address, Number(t.decimals)] as const);
+  const tokens = [...STARKNET_TOKENS, ...extra].map(([symbol, name, address, decimals]): BrToken => {
+    const t = listed.get(address);
+    return {
+      chainId: STARKNET_CHAIN_ID,
+      address,
+      symbol,
+      name,
+      decimals,
+      logo: t?.logo,
+      priceUSD: Number(t?.price_in_usd) || 0,
+      status: 'verified',
+      coinKey: symbol.toUpperCase(),
+    };
+  });
+  return sortTokens(tokens, STARKNET_CHAIN);
+}
+
 export function fetchTokens(chainId: number): Promise<BrToken[]> {
   const hit = tokensCache.get(chainId);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.promise;
   const extra = extraOf(chainId);
-  const promise = extra ? extraTokens(extra) : Promise.all([
+  const promise = chainId === STARKNET_CHAIN_ID ? starknetTokens() : extra ? extraTokens(extra) : Promise.all([
     fetch(`${LIFI_API}/tokens?chains=${chainId}`).then((res) => {
       if (!res.ok) throw new Error(`tokens: ${res.status}`);
       return res.json();
@@ -298,6 +365,11 @@ export function fetchTokens(chainId: number): Promise<BrToken[]> {
 
 /** One token by address — for pasted addresses and fresh prices. */
 export async function fetchToken(chainId: number, address: string): Promise<BrToken | null> {
+  if (chainId === STARKNET_CHAIN_ID) {
+    if (!/^0x[0-9a-fA-F]{1,64}$/.test(address.trim())) return null;
+    const wanted = starknetAddress(address);
+    return (await fetchTokens(chainId)).find((t) => t.address === wanted) ?? null;
+  }
   if (extraOf(chainId)) {
     return (await fetchTokens(chainId)).find((t) => t.address === address.trim().toLowerCase()) ?? null;
   }

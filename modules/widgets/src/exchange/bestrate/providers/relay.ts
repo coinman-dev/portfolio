@@ -1,5 +1,5 @@
 import { FeeLine, NoRoute, Provider, QuoteRequest } from '../types';
-import { getJson, isNativeToken, receiverOf, senderOf } from './common';
+import { getJson, isNativeToken, receiverOf, senderOf, refuseStarknet } from './common';
 
 const RELAY_API = 'https://api.relay.link';
 
@@ -57,6 +57,7 @@ export const relayProvider: Provider = {
   id: 'relay',
   name: 'Relay',
   async quote(req, signal) {
+    refuseStarknet(req);
     const body = await getJson(`${RELAY_API}/quote`, {
       method: 'POST',
       signal,

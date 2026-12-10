@@ -1,7 +1,7 @@
 import { NoRoute, Provider, QuoteRequest } from '../types';
 import { getJson, isNativeToken, receiverOf, senderOf } from './common';
 import { tr } from '../i18n';
-import { BCH_CHAIN_ID, DASH_CHAIN_ID, DOGE_CHAIN_ID, LTC_CHAIN_ID, XRP_CHAIN_ID, isStable } from '../catalog';
+import { BCH_CHAIN_ID, DASH_CHAIN_ID, DOGE_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID, XRP_CHAIN_ID, isStable, starknetAddress } from '../catalog';
 
 /**
  * NEAR Intents' 1Click API: solvers compete to fill; funds go to a one-time
@@ -37,7 +37,16 @@ const BLOCKCHAINS: Record<number, string> = {
   [BCH_CHAIN_ID]: 'bch',
   [XRP_CHAIN_ID]: 'xrp',
   9270000000000000: 'sui',
+  [STARKNET_CHAIN_ID]: 'starknet',
 };
+
+/**
+ * 1Click refuses the usual EVM stand-in (0x…dEaD, a burn address) as
+ * recipient or refund address; quotes without a wallet use this one instead.
+ */
+const EVM_BURN = '0x000000000000000000000000000000000000dead';
+const EVM_STAND_IN = '0x1111111111111111111111111111111111111111';
+const usable = (address: string) => (address.toLowerCase() === EVM_BURN ? EVM_STAND_IN : address);
 
 let tokens: Promise<any[]> | null = null;
 
@@ -58,11 +67,14 @@ async function assetOf(req: QuoteRequest, side: 'from' | 'to'): Promise<string> 
   if (!code) throw new NoRoute(tr('{chain} is not supported', { chain: chain.name }));
   const list = await oneClickTokens();
   const native = isNativeToken(chain, token);
+  // Starknet addresses are written with and without leading zeros.
+  const same = (a: string, b: string) =>
+    chain.type === 'STARKNET' ? starknetAddress(a) === starknetAddress(b) : a.toLowerCase() === b.toLowerCase();
   const match = list.find((t) =>
     t.blockchain === code &&
     (native
       ? !t.contractAddress && t.symbol === chain.nativeSymbol
-      : (t.contractAddress ?? '').toLowerCase() === token.address.toLowerCase())
+      : !!t.contractAddress && same(t.contractAddress, token.address))
   );
   if (!match) throw new NoRoute(tr('{symbol} on {chain} is not supported', { symbol: token.symbol, chain: chain.name }));
   return match.assetId;
@@ -94,9 +106,9 @@ export const nearProvider: Provider = {
         depositType: 'ORIGIN_CHAIN',
         destinationAsset,
         amount: req.amount.toString(),
-        refundTo: senderOf(req),
+        refundTo: usable(senderOf(req)),
         refundType: 'ORIGIN_CHAIN',
-        recipient: receiverOf(req),
+        recipient: usable(receiverOf(req)),
         recipientType: 'DESTINATION_CHAIN',
         deadline: new Date(Date.now() + 30 * 60_000).toISOString(),
       }),

@@ -13,6 +13,8 @@ const STAND_IN: Partial<Record<ChainType, string>> = {
   TVM: 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb',
   // ACCOUNT_ZERO, the XRP Ledger's all-zero account.
   XRPL: 'rrrrrrrrrrrrrrrrrrrrrhoLvTp',
+  // No deployed account; NEAR Intents rejects the zero address and short ones.
+  STARKNET: '0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
 };
 const UTXO_STAND_IN: Record<string, string> = {
   btc: '1111111111111111111114oLvT2',
@@ -42,6 +44,31 @@ export function receiverOf(req: QuoteRequest): string {
 
 export const toUnits = (amount: bigint, decimals: number) => Number(amount) / 10 ** decimals;
 
+/** A decimal amount from an API ("999.116525", or a number) in base units; extra digits are cut. */
+export function baseUnits(value: unknown, decimals: number): bigint {
+  const text = typeof value === 'number' ? value.toFixed(decimals) : String(value ?? '0');
+  const [whole, fraction = ''] = text.split('.');
+  return BigInt(whole || '0') * 10n ** BigInt(decimals) + BigInt((fraction + '0'.repeat(decimals)).slice(0, decimals) || '0');
+}
+
+/** Same address? Starknet ones are compared as numbers, EVM ones in any case. */
+export function sameAddress(chain: BrChain, a: string, b: string): boolean {
+  if (chain.type === 'STARKNET') {
+    const n = (x: string) => x.trim().toLowerCase().replace(/^0x0*/, '');
+    return n(a) === n(b);
+  }
+  return chain.type === 'EVM' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+/** For services that do not know Starknet: a plain "not supported" instead of their own error. */
+export function refuseStarknet(req: QuoteRequest): void {
+  const chain = [req.fromChain, req.toChain].find((c) => c.type === 'STARKNET');
+  if (chain) throw new NoRoute(tr('{chain} is not supported', { chain: chain.name }));
+}
+
+/** Starknet is on one side of the swap: the services below serve only those routes here. */
+export const touchesStarknet = (req: QuoteRequest) => req.fromChain.type === 'STARKNET' || req.toChain.type === 'STARKNET';
+
 export const amountUSD = (amount: bigint, token: BrToken) => toUnits(amount, token.decimals) * token.priceUSD;
 
 /** Plain decimal string for site links: 1000.5 rather than 1.0005e3. */
@@ -61,7 +88,7 @@ const PROVEN = [
 
 /** Established, but newer, solver-based or with thinner liquidity. */
 const KNOWN = [
-  'symbiosis', 'mayan', 'near', 'layerswap', 'glacis', 'eco', 'gaszip', 'gas.zip', 'orbiter',
+  'symbiosis', 'mayan', 'near', 'layerswap', 'rhino', 'avnu', 'ekubo', 'glacis', 'eco', 'gaszip', 'gas.zip', 'orbiter',
   'allbridge', 'chainflip', 'thorchain', 'squid', 'hop', 'cbridge', 'celer', 'meson', 'owlto',
   'nordstern', 'fynd', 'hashflow', 'bebop', 'lifi', 'li.fi', 'okx', 'bitget', 'dodo',
 ];

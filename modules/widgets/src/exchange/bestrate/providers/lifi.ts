@@ -1,6 +1,6 @@
 import { FeeLine, Provider, QuoteRequest, RouteQuote } from '../types';
 import { isExtraChain } from '../catalog';
-import { getJson, humanAmount, reliabilityOf } from './common';
+import { getJson, humanAmount, reliabilityOf, refuseStarknet } from './common';
 
 /** LI.FI's own cut on every integration but Jumper. */
 const LIFI_FEE_NAME = 'LIFI Fixed Fee';
@@ -71,6 +71,7 @@ export const lifiProvider: Provider = {
   id: 'lifi',
   name: 'LI.FI',
   async quote(req, signal) {
+    refuseStarknet(req);
     const body = await getJson('https://li.quest/v1/advanced/routes', {
       method: 'POST',
       signal,

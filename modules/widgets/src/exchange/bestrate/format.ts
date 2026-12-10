@@ -68,6 +68,9 @@ const ADDRESS_PATTERNS: Record<ChainType, RegExp> = {
   MVM: /^0x[0-9a-fA-F]{64}$/,
   // Classic address; an X-address or a destination tag cannot go into a swap memo.
   XRPL: /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/,
+  // A field element: wallets write 64 hex digits, some drop leading zeros. Longer
+  // than an EVM address, so the two cannot be mixed up.
+  STARKNET: /^0x[0-9a-fA-F]{50,64}$/,
 };
 
 /** UTXO chains each have their own format; the family pattern above is Bitcoin's. */
@@ -103,6 +106,7 @@ export const FAMILY_NAMES: Record<ChainType, string> = {
   UTXO: 'Bitcoin',
   MVM: 'Sui',
   XRPL: 'XRP',
+  STARKNET: 'Starknet',
 };
 
 /** "Dash address", "Solana address": UTXO chains by their own name. */
