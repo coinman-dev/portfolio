@@ -391,7 +391,8 @@ export const RU: Record<string, string> = {
   'network costs': 'расходы сети',
   'about 0.06%, read from each quote; Starknet routes — site': 'около 0,06%, берётся из каждой котировки; маршруты со Starknet — на сайте',
   '0.07% + network costs, read from each quote; Starknet routes — site': '0,07% + расходы сети, берётся из каждой котировки; маршруты со Starknet — на сайте',
-  '0.1%, read from each quote; within Starknet only — site': '0,1%, берётся из каждой котировки; только внутри Starknet — на сайте',
+  '0.1%, read from each quote; within Starknet only — swap here through OneKey':
+    '0,1%, берётся из каждой котировки; только внутри Starknet — обмен здесь через OneKey',
   'With the memo (MemoData)': 'С memo (поле MemoData)',
   'Without it {provider} cannot tell what to do and refunds the deposit minus fees. Put it in the memo field of your XRP wallet (for example Xaman); no destination tag.':
     'Без него {provider} не поймёт, что делать, и вернёт депозит за вычетом комиссий. Вставьте его в поле memo своего XRP-кошелька (например, Xaman); тег назначения не нужен.',
@@ -446,4 +447,75 @@ export const RU: Record<string, string> = {
   'Enter the wallet password': 'Введите пароль кошелька',
   'Dash Core could not sign every input: {error}': 'Dash Core не смог подписать все входы: {error}',
   'The network would reject it: {error}': 'Сеть её не примет: {error}',
+
+  // ---------- Starknet through OneKey ----------
+  'Starknet nodes do not answer: {error}': 'Узлы Starknet не отвечают: {error}',
+  'AVNU returned {count} calls; expected an approval and a swap':
+    'AVNU вернул вызовов: {count}; ожидались разрешение и обмен',
+  'AVNU added an unexpected call': 'AVNU добавил неожиданный вызов',
+  "The approval is not to AVNU's exchange contract": 'Разрешение выдаётся не контракту обмена AVNU',
+  'The approval is not exactly the amount': 'Разрешение не равно сумме обмена',
+  "The swap does not go to AVNU's exchange contract": 'Обмен идёт не через контракт обмена AVNU',
+  'Unexpected AVNU entry point {name}': 'Неожиданная функция AVNU: {name}',
+  'AVNU swap data is too short': 'Данные обмена AVNU слишком короткие',
+  'The swap sells another token or amount': 'Обмен продаёт другой токен или другую сумму',
+  'The swap buys another token': 'Обмен покупает другой токен',
+  'The swap expects another amount than quoted': 'Обмен рассчитан на другую сумму, чем в котировке',
+  'The minimum received is outside your slippage': 'Минимум к получению выходит за ваше проскальзывание',
+  'The swap pays out to another account': 'Обмен выплачивает на другой счёт',
+  'The swap carries an integrator fee': 'В обмен заложена комиссия интегратора',
+  'AVNU has no route for this amount right now': 'У AVNU сейчас нет маршрута для этой суммы',
+  'AVNU built the swap for another network': 'AVNU собрал обмен для другой сети',
+  'OneKey is not connected: Exchange → Connect wallet → OneKey.':
+    'OneKey не подключён: Exchange → Connect wallet → OneKey.',
+  'The wallet has {spare} {symbol} left for the network fee; about {needed} is needed.':
+    'На комиссию сети в кошельке остаётся {spare} {symbol}; нужно около {needed}.',
+  'The transaction reverted on Starknet: {reason}': 'Транзакция отменена сетью Starknet: {reason}',
+  'Cancelled in OneKey. Nothing was sent.': 'Отменено в OneKey. Ничего не отправлено.',
+  'OneKey did not answer in 5 minutes — is the CoinMan tab open in its browser? Nothing was sent.':
+    'OneKey не ответил за 5 минут — открыта ли вкладка CoinMan в его браузере? Ничего не отправлено.',
+  'OneKey account': 'Счёт OneKey',
+  'sends and receives': 'отправляет и получает',
+  "✓ AVNU's exchange contract; every call checked": '✓ контракт обмена AVNU; каждый вызов проверен',
+  'Approve exactly the amount and swap — one transaction in OneKey':
+    'Разрешение ровно на сумму и обмен — одна транзакция в OneKey',
+  'Swap — one transaction in OneKey': 'Обмен — одна транзакция в OneKey',
+  'confirm in OneKey…': 'подтвердите в OneKey…',
+  'Simulated from your account: you receive {amount} {symbol}.':
+    'Симуляция с вашего счёта: вы получите {amount} {symbol}.',
+  'Simulated from your account: the swap goes through.': 'Симуляция с вашего счёта: обмен проходит.',
+  'Your Starknet account is not deployed yet: OneKey deploys it with this first transaction, so it cannot be simulated here. OneKey shows the transaction before you confirm.':
+    'Ваш счёт Starknet ещё не развёрнут: OneKey развернёт его этой первой транзакцией, поэтому здесь её не просимулировать. OneKey покажет транзакцию перед подтверждением.',
+  'The Starknet nodes did not run the simulation ({error}); OneKey shows the transaction before you confirm.':
+    'Узлы Starknet не выполнили симуляцию ({error}); OneKey покажет транзакцию перед подтверждением.',
+  'The CoinMan tab in OneKey does not answer. Open OneKey and its browser tab with the CoinMan page before you swap.':
+    'Вкладка CoinMan в OneKey не отвечает. Перед обменом откройте OneKey и вкладку браузера со страницей CoinMan.',
+  'Open OneKey': 'Открыть OneKey',
+  'Check the transaction in OneKey and confirm it there.': 'Проверьте транзакцию в OneKey и подтвердите её там.',
+  'Sent. Waiting for Starknet to include it… You can close this window; the history follows it.':
+    'Отправлено. Ждём включения в блок Starknet… Окно можно закрыть: история проследит за транзакцией.',
+  'Done — the swap went through.': 'Готово — обмен прошёл.',
+  'Swap in OneKey': 'Обменять в OneKey',
+  'connect OneKey first: Exchange → Connect wallet → OneKey': 'сначала подключите OneKey: Exchange → Connect wallet → OneKey',
+  'the Starknet address above is not your OneKey account': 'адрес Starknet выше — не ваш счёт OneKey',
+  'Keeps 1 {symbol} for the network fee': 'Оставляет 1 {symbol} на комиссию сети',
+  'Connect OneKey': 'Подключить OneKey',
+  'EVM networks': 'сети EVM',
+  'No wallets connected yet.': 'Кошельки ещё не подключены.',
+  'Add or manage wallets…': 'Добавить или настроить кошельки…',
+  'Connect a wallet…': 'Подключить кошелёк…',
+  'other networks from the OneKey app': 'другие сети из программы OneKey',
+  'Connect OneKey…': 'Подключить OneKey…',
+  'OneKey is not connected now — saved addresses only.': 'OneKey сейчас не подключён — только сохранённые адреса.',
+  'Connect is off until OneKey has the new CoinMan page: reload the CoinMan tab in OneKey.': '«Подключить» не работает, пока в OneKey старая страница CoinMan: перезагрузите вкладку CoinMan в OneKey.',
+  'Used in the app — click to enter another address instead': 'Используется в программе — нажмите, чтобы ввести другой адрес',
+  'Click to use this address in the app': 'Нажмите, чтобы использовать этот адрес в программе',
+  'Ask OneKey for the address': 'Запросить адрес у OneKey',
+  'Confirm in OneKey…': 'Подтвердите в OneKey…',
+  'Connect': 'Подключить',
+  'to your OneKey {network} address': 'на ваш адрес {network} в OneKey',
+  'Use the OneKey address': 'Взять адрес из OneKey',
+  '— it fills in your addresses.': '— он подставит ваши адреса.',
+  'Reload the CoinMan tab in OneKey first': 'Сначала перезагрузите вкладку CoinMan в OneKey',
+  'Get the {network} address from OneKey': 'Взять адрес {network} из OneKey',
 };

@@ -94,3 +94,62 @@ export function starknetFromAccount(account: string): string {
 export function starknetAccountId(address: string): string {
   return `${STARKNET_MAINNET}:${normalizeStarknetAddress(address)}`;
 }
+
+/*
+ * The other networks OneKey's browser serves (Solana, Tron, Bitcoin…). They go
+ * through one CoinMan namespace of their own: CoinMan asks the page for a
+ * network's address, the page asks OneKey (its connect window, once per
+ * network) and answers. Sessions made before it are given the namespace by
+ * the page (`client.update`).
+ */
+export const COINMAN_CHAIN = 'coinman:onekey';
+/** The namespace needs an account; the page stands for itself. */
+export const COINMAN_ACCOUNT = `${COINMAN_CHAIN}:page`;
+export const COINMAN_METHODS = ['coinman_networks', 'coinman_connectNetwork'];
+export const COINMAN_EVENTS = ['coinman_accountChanged'];
+export const COINMAN_NAMESPACE = {
+  chains: [COINMAN_CHAIN],
+  methods: COINMAN_METHODS,
+  events: COINMAN_EVENTS,
+};
+
+export type OneKeyNetwork =
+  | 'solana'
+  | 'tron'
+  | 'bitcoin'
+  | 'sui'
+  | 'ton'
+  | 'aptos'
+  | 'cardano'
+  | 'cosmos'
+  | 'stellar'
+  | 'algorand';
+
+/** In the order they are listed. Lightning has no address, so it is not here. */
+export const ONEKEY_NETWORKS: Array<{ id: OneKeyNetwork; name: string; symbol: string }> = [
+  { id: 'solana', name: 'Solana', symbol: 'SOL' },
+  { id: 'tron', name: 'Tron', symbol: 'TRX' },
+  { id: 'bitcoin', name: 'Bitcoin', symbol: 'BTC' },
+  { id: 'sui', name: 'Sui', symbol: 'SUI' },
+  { id: 'ton', name: 'TON', symbol: 'TON' },
+  { id: 'aptos', name: 'Aptos', symbol: 'APT' },
+  { id: 'cardano', name: 'Cardano', symbol: 'ADA' },
+  { id: 'cosmos', name: 'Cosmos Hub', symbol: 'ATOM' },
+  { id: 'stellar', name: 'Stellar', symbol: 'XLM' },
+  { id: 'algorand', name: 'Algorand', symbol: 'ALGO' },
+];
+
+export const isOneKeyNetwork = (value: unknown): value is OneKeyNetwork =>
+  ONEKEY_NETWORKS.some((n) => n.id === value);
+
+/** One network's account as the page reports it. */
+export interface NetworkAccount {
+  network: OneKeyNetwork;
+  address: string;
+}
+
+/** `coinman_networks` answer: what OneKey offers here and the accounts already given. */
+export interface NetworksReply {
+  available: OneKeyNetwork[];
+  accounts: NetworkAccount[];
+}

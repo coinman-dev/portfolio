@@ -59,7 +59,7 @@ export const PROVIDER_FEES: Record<ProviderId, string> = {
   jumper: 'none — site only',
   layerswap: 'about 0.06%, read from each quote; Starknet routes — site',
   rhino: '0.07% + network costs, read from each quote; Starknet routes — site',
-  avnu: '0.1%, read from each quote; within Starknet only — site',
+  avnu: '0.1%, read from each quote; within Starknet only — swap here through OneKey',
 };
 
 /** The most any service may take for itself, % of the input. */

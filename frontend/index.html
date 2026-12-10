@@ -550,7 +550,7 @@
 <div id="modal-wallet-connect" class="modal">
 	<div class="modal-content">
 		<div class="modal-header">
-			<span>Wallet Connect</span>
+			<span>Wallets</span>
 			<span class="close-btn" onclick="AppExchange.closeWalletModal()">&times;</span>
 		</div>
 		<div class="modal-body">
@@ -563,7 +563,10 @@
 				press Reconnect when it has to sign. OneKey keeps one connection per app: reconnecting one OneKey account ends another's,
 				or switch the account inside OneKey and CoinMan follows it.
 			</p>
+			<h4 class="wallet-section-title">Wallet Connect <span>EVM networks</span></h4>
 			<div id="wallet-modal-list" class="wallet-list"></div>
+			<h4 class="wallet-section-title">OneKey Connect <span>Starknet, Solana, Tron, Bitcoin and other networks from the OneKey app</span></h4>
+			<div id="wallet-modal-onekey" class="wallet-list"></div>
 			<div id="wallet-modal-error" class="wallet-modal-error hidden"></div>
 		</div>
 		<div class="modal-footer wallet-modal-footer">

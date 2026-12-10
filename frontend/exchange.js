@@ -112,8 +112,10 @@ var AppExchange = (function () {
             alert('Wallet connection module is initializing, please try again in a moment.');
             return;
         }
-        // The first wallet goes straight to the QR code; after that, the list.
-        if (window.CoinmanWallet.listWallets().length) {
+        // The first wallet goes straight to the QR code; after that, the list
+        // (also when only OneKey Connect is in use).
+        var oneKey = window.CoinmanOneKey && window.CoinmanOneKey.getStatus();
+        if (window.CoinmanWallet.listWallets().length || (oneKey && oneKey.state === 'connected')) {
             openWalletModal();
             return;
         }
@@ -164,7 +166,93 @@ var AppExchange = (function () {
             '</div>';
     }
 
+    /* ── OneKey Connect: the networks OneKey gives through its CoinMan page ── */
+
+    var oneKeyBusy = {};
+    var oneKeySubscribed = false;
+
+    function oneKeyRow(net, status) {
+        var esc = window.Utils.escapeHtml;
+        var address = net.id === 'starknet' ? status.starknet : status.accounts[net.id];
+        var used = !!address && status.use[net.id] !== false;
+        var meta;
+        if (address) {
+            meta = '<div>' + esc(net.symbol) + '</div><div class="wallet-row-state">' +
+                (used ? 'Used in the app' : 'Not used — click to use') + '</div>';
+        } else if (net.id === 'starknet') {
+            meta = '<div class="wallet-row-state">—</div>';
+        } else {
+            var busy = !!oneKeyBusy[net.id];
+            var blocked = !status.networksReady || busy;
+            meta = '<button type="button" class="wallet-row-connect" data-network="' + esc(net.id) + '"' +
+                (blocked ? ' disabled' : '') +
+                (status.networksReady ? '' : ' title="Reload the CoinMan tab in OneKey first"') +
+                ' onclick="event.stopPropagation(); AppExchange.handleOneKeyNetwork(this.dataset.network)">' +
+                (busy ? 'Confirm in OneKey…' : 'Connect') + '</button>';
+        }
+        return '<div class="wallet-row' + (used ? ' selected' : '') + (address && !used ? ' is-off' : '') + '"' +
+            (address ? ' data-network="' + esc(net.id) + '" onclick="AppExchange.handleOneKeyUse(this.dataset.network)"' : '') +
+            ' title="' + (address ? (used ? 'Click to stop using this address in the app' : 'Click to use this address in the app') : '') + '">' +
+            '<span class="wallet-row-dot' + (used ? ' connected' : '') + '"></span>' +
+            '<div class="wallet-row-main">' +
+            '<div class="wallet-row-name">' + esc(net.name) + '</div>' +
+            '<div class="wallet-row-address">' + esc(address || 'not connected') + '</div>' +
+            '</div>' +
+            '<div class="wallet-row-meta">' + meta + '</div>' +
+            '</div>';
+    }
+
+    function renderOneKeySection() {
+        var box = document.getElementById('wallet-modal-onekey');
+        if (!box) return;
+        var api = window.CoinmanOneKey;
+        var status = api && api.getStatus();
+        if (!status || status.state !== 'connected') {
+            box.innerHTML = '<div class="wallet-row" onclick="AppExchange.closeWalletModal(); AppOneKey.open()">' +
+                '<span class="wallet-row-dot"></span>' +
+                '<div class="wallet-row-main"><div class="wallet-row-name">OneKey desktop app</div>' +
+                '<div class="wallet-row-address">' + (status && status.state === 'pairing' ? 'pairing…' : 'not connected') + '</div></div>' +
+                '<div class="wallet-row-meta"><button type="button" class="wallet-row-connect">Connect OneKey</button></div>' +
+                '</div>';
+            return;
+        }
+        var nets = [{ id: 'starknet', name: 'Starknet', symbol: 'STRK' }].concat(
+            (api.networks || []).filter(function (n) {
+                return !status.available || status.available.indexOf(n.id) >= 0 || status.accounts[n.id];
+            })
+        );
+        // Above the list: below ten rows it scrolls out of sight.
+        var note = status.networksReady ? '' :
+            '<div class="wallet-onekey-note">Connect is off until OneKey has the new CoinMan page: reload the CoinMan tab in OneKey.</div>';
+        box.innerHTML = note + nets.map(function (n) { return oneKeyRow(n, status); }).join('');
+    }
+
+    function handleOneKeyUse(network) {
+        var api = window.CoinmanOneKey;
+        if (!api) return;
+        var status = api.getStatus();
+        api.setUse(network, status.use[network] === false);
+    }
+
+    function handleOneKeyNetwork(network) {
+        var api = window.CoinmanOneKey;
+        if (!api || oneKeyBusy[network]) return;
+        showWalletModalError('');
+        oneKeyBusy[network] = true;
+        renderOneKeySection();
+        if (window.AppOneKey) window.AppOneKey.openOneKey();
+        api.connectNetwork(network).catch(function (err) {
+            if (!isUserRejection(err)) {
+                showWalletModalError('OneKey: ' + ((err && err.message) || err));
+            }
+        }).then(function () {
+            delete oneKeyBusy[network];
+            renderOneKeySection();
+        });
+    }
+
     function renderWalletModal() {
+        renderOneKeySection();
         var list = document.getElementById('wallet-modal-list');
         if (!list || !window.CoinmanWallet) return;
 
@@ -219,6 +307,15 @@ var AppExchange = (function () {
 
     function openWalletModal() {
         showWalletModalError('');
+        if (!oneKeySubscribed && window.CoinmanOneKey) {
+            oneKeySubscribed = true;
+            window.CoinmanOneKey.subscribe(function () {
+                if (isWalletModalOpen()) renderOneKeySection();
+            });
+        }
+        if (window.CoinmanOneKey && window.CoinmanOneKey.getStatus().state === 'connected') {
+            window.CoinmanOneKey.refreshNetworks();
+        }
         renderWalletModal();
         if (window.UI && typeof window.UI.openModal === 'function') {
             window.UI.openModal('modal-wallet-connect');
@@ -592,6 +689,8 @@ var AppExchange = (function () {
         getActiveModule: function () { return activeModule; },
         saveExchangeSettings: saveExchangeSettings,
         handleWalletClick: handleWalletClick,
+        handleOneKeyUse: handleOneKeyUse,
+        handleOneKeyNetwork: handleOneKeyNetwork,
         openWalletModal: openWalletModal,
         closeWalletModal: closeWalletModal,
         handleAddWallet: handleAddWallet,

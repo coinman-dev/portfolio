@@ -1,7 +1,23 @@
 import SignClient from '@walletconnect/sign-client';
 import { PROJECT_ID } from '../wallet/project';
 import { uriFromHash } from '../onekey/protocol';
-import { startRelayWallet, type ConnectionAsk, type StarknetProvider } from '../onekey/page';
+import { startRelayWallet, type ConnectionAsk, type NetworkMemory, type StarknetProvider } from '../onekey/page';
+import { ONEKEY_NETWORKS } from '../onekey/protocol';
+
+/** Addresses OneKey gave this page for the other networks (public addresses only). */
+const NETWORKS_KEY = 'coinman.page.networks';
+const memory: NetworkMemory = {
+  load() {
+    try {
+      return JSON.parse(localStorage.getItem(NETWORKS_KEY) ?? '{}') ?? {};
+    } catch {
+      return {};
+    }
+  },
+  save(accounts) {
+    localStorage.setItem(NETWORKS_KEY, JSON.stringify(accounts));
+  },
+};
 
 /**
  * The CoinMan page for OneKey (pages/onekey/index.html). Opened in the
@@ -96,6 +112,14 @@ async function main(): Promise<void> {
     }
     $('reconnect').hidden = !!one.account;
 
+    const nets = wallet.networks();
+    const given = ONEKEY_NETWORKS.filter((n) => nets.accounts[n.id]);
+    $('networks-text').textContent = given.length
+      ? given.map((n) => `${n.name} ${short(nets.accounts[n.id]!)}`).join(' · ')
+      : nets.available.length
+        ? 'none yet — connect them in CoinMan (Exchange → Wallet Connect)'
+        : '—';
+
     const sessions = wallet.sessions();
     const list = $('sessions');
     list.textContent = '';
@@ -117,7 +141,13 @@ async function main(): Promise<void> {
     }
   }
 
-  wallet = startRelayWallet({ client, starknet, screen: { confirm, log, changed: () => render() } });
+  wallet = startRelayWallet({
+    client,
+    starknet,
+    oneKey: () => (window as any).$onekey ?? null,
+    memory,
+    screen: { confirm, log, changed: () => render() },
+  });
   $('reconnect').onclick = () => void wallet.reconnectOneKey();
   render();
   await wallet.refresh();

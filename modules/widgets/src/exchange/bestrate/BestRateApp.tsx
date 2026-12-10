@@ -17,18 +17,23 @@ import {
   searchRoutes,
 } from './search';
 import { addressKey, addressName, formatAmount, formatUSD, isAddressFor, shortAddress } from './format';
+import { oneKeyLink } from '../../wallet/onekey';
+import type { AccountNetwork, OneKeyStatus } from '../../onekey/coinman';
 import { cowTradeForPair } from './providers/cow';
 import { jumperPairUrl } from './providers/lifi';
-import { humanAmount } from './providers/common';
+import { humanAmount, sameAddress } from './providers/common';
 import { Logo, TokenSelect } from './TokenSelect';
 import { RouteCard, RouteSection } from './RouteCard';
 import { ExecutePanel } from './ExecutePanel';
+import { StarknetPanel } from './StarknetPanel';
+import { accountNetworkName, ShownWallet, WalletMenu } from './WalletMenu';
 import { DepositPanel } from './DepositPanel';
 import { isDepositChain, thorlikeConfig } from './providers/thorlike';
 import { HistoryPanel } from './HistoryPanel';
 import { resumePending } from './history';
 import { executionBlocker } from './execute/plan';
 import { readBalance } from './execute/balance';
+import { readStarknetBalance } from './execute/starknet';
 import { RankedRoute } from './search';
 import { Lang, intlLocale, plural, setLang, tr, useLang, useSavedLang, useT } from './i18n';
 import './bestrate.css';
@@ -64,6 +69,29 @@ function openSite(url: string): void {
 const WALLET_CHAINS = wagmiConfig.chains.map((c) => c.id as number);
 /** Services whose routes get a Swap button (others only link to their site). */
 const SIGNABLE: ProviderId[] = ['relay', 'socket', 'across', 'kyberswap', 'velora', 'sushi', 'debridge', 'lifi', 'maya', 'thorchain'];
+/** Services whose Starknet routes are signed here, in OneKey (Exchange → Connect wallet → OneKey). */
+const STARKNET_SIGNABLE: ProviderId[] = ['avnu'];
+/** The OneKey network whose address can stand for a chain's typed-in one. */
+function oneKeyNetworkOf(chain: BrChain): AccountNetwork | null {
+  switch (chain.type) {
+    case 'STARKNET':
+      return 'starknet';
+    case 'SVM':
+      return 'solana';
+    case 'TVM':
+      return 'tron';
+    case 'MVM':
+      return 'sui';
+    case 'UTXO':
+      return chain.key === 'btc' ? 'bitcoin' : null;
+    default:
+      return null;
+  }
+}
+const networkName = accountNetworkName;
+
+/** STRK kept back by "Max" on Starknet for the network fee (a swap costs well under 1 STRK). */
+const STRK_FEE_RESERVE = 10n ** 18n;
 
 interface Pick {
   chainId: number;
@@ -157,6 +185,12 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [executing, setExecuting] = useState<RankedRoute | null>(null);
+  const [starknetExecuting, setStarknetExecuting] = useState<RankedRoute | null>(null);
+  /** The OneKey link (Exchange → Connect wallet → OneKey): its Starknet account signs Starknet swaps. */
+  const [oneKey, setOneKey] = useState<OneKeyStatus>(oneKeyLink.getStatus());
+  const [networkError, setNetworkError] = useState<string | null>(null);
+  const oneKeyAccount = oneKey.starknet ?? undefined;
+  const oneKeyReady = oneKey.state === 'connected' && !!oneKey.starknet;
   const [depositing, setDepositing] = useState<RankedRoute | null>(null);
   /** The wallet's balance of the input token; null when it cannot be read here. */
   const [balance, setBalance] = useState<bigint | null>(null);
@@ -185,6 +219,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     },
     [onSettingsChange]
   );
+
+  useEffect(() => oneKeyLink.subscribe(setOneKey), []);
 
   useEffect(
     () =>
@@ -241,20 +277,32 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     };
   }, [fromChain]);
 
+  // A picked token keeps the price it was picked with; renew it from the
+  // (10-minute) token list so the "too good to be true" check compares fresh prices.
   useEffect(() => {
-    setBalance(null);
-    if (!fromChain || !fromToken || !evmAddress || fromChain.type !== 'EVM' || !WALLET_CHAINS.includes(fromChain.id)) {
-      return;
-    }
-    let cancelled = false;
-    const token = isNative(fromChain, fromToken) ? null : (fromToken.address as `0x${string}`);
-    readBalance(fromChain.id, token, evmAddress as `0x${string}`)
-      .then((value) => !cancelled && setBalance(value))
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
+    const renew = (token: BrToken | null, set: React.Dispatch<React.SetStateAction<BrToken | null>>) => {
+      if (!token) return;
+      fetchTokens(token.chainId)
+        .then((list) => {
+          const fresh = list.find((t) => t.address.toLowerCase() === token.address.toLowerCase());
+          if (!fresh || !(fresh.priceUSD > 0)) return;
+          set((prev) =>
+            prev && prev.chainId === fresh.chainId && prev.address === token.address && prev.priceUSD !== fresh.priceUSD
+              ? { ...prev, priceUSD: fresh.priceUSD }
+              : prev
+          );
+        })
+        .catch(() => undefined);
     };
-  }, [fromChain, fromToken, evmAddress, refreshTick]);
+    const run = () => {
+      renew(fromToken, setFromToken);
+      renew(toToken, setToToken);
+    };
+    run();
+    const id = window.setInterval(run, 60_000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromToken?.chainId, fromToken?.address, toToken?.chainId, toToken?.address, refreshTick]);
 
   const amount = fromToken ? parseAmount(amountText, fromToken.decimals) : null;
 
@@ -277,13 +325,42 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   }, [fromChain, toChain, fromToken, toToken, amount]);
 
   const addresses = settings.addresses ?? {};
-  const typedAddress = (chain: BrChain) => {
+  /** The OneKey address for this chain, when OneKey gave one and it is chosen (the default). */
+  const oneKeyAddressOf = (chain: BrChain): string | undefined => {
+    const network = oneKeyNetworkOf(chain);
+    if (!network) return undefined;
+    const address = network === 'starknet' ? oneKey.starknet : oneKey.accounts[network];
+    return address && oneKey.use[network] !== false ? address : undefined;
+  };
+  const ownTyped = (chain: BrChain) => {
     const key = addressKey(chain);
     return addresses[key] ?? (key === 'btc' ? addresses.UTXO : undefined) ?? '';
   };
+  const typedAddress = (chain: BrChain) => oneKeyAddressOf(chain) ?? ownTyped(chain);
   const addressOf = (chain?: BrChain) =>
     !chain ? undefined : chain.type === 'EVM' ? evmAddress : typedAddress(chain).trim() || undefined;
   const fromAddress = addressOf(fromChain);
+
+  useEffect(() => {
+    setBalance(null);
+    if (!fromChain || !fromToken) return;
+    let cancelled = false;
+    if (fromChain.type === 'STARKNET') {
+      if (!fromAddress || !isAddressFor(fromChain, fromAddress)) return;
+      readStarknetBalance(fromToken.address, fromAddress)
+        .then((value) => !cancelled && setBalance(value))
+        .catch(() => undefined);
+    } else if (evmAddress && fromChain.type === 'EVM' && WALLET_CHAINS.includes(fromChain.id)) {
+      const token = isNative(fromChain, fromToken) ? null : (fromToken.address as `0x${string}`);
+      readBalance(fromChain.id, token, evmAddress as `0x${string}`)
+        .then((value) => !cancelled && setBalance(value))
+        .catch(() => undefined);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [fromChain, fromToken, evmAddress, fromAddress, refreshTick]);
+
   // Only an EVM receiver defaults to the wallet and so needs the "another
   // address" box; elsewhere the typed-in address field already is the receiver.
   const receiverChoice = toChain?.type === 'EVM';
@@ -305,6 +382,31 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const missingNames = missing.map(addressName).join(t(' and '));
   // Only a missing receiver holds up a deposit or swap; a sender stand-in only shapes quotes.
   const receiverMissing = !!toChain && missing.some((c) => addressKey(c) === addressKey(toChain));
+  // A chain using its OneKey address needs no field: the wallet button shows and switches it.
+  const fieldChains = addressChains.filter((c) => !oneKeyAddressOf(c));
+
+  /** The wallet button: the address the sending side (else the receiving side) works with. */
+  const shownWallet: ShownWallet | null = (() => {
+    for (const chain of [fromChain, toChain]) {
+      if (!chain) continue;
+      if (chain.type === 'EVM') {
+        if (evmAddress) return { address: evmAddress, viewOnly };
+        continue;
+      }
+      const address = oneKeyAddressOf(chain);
+      const network = oneKeyNetworkOf(chain);
+      if (address && network) return { address, network: networkName(network) };
+    }
+    return evmAddress ? { address: evmAddress, viewOnly } : null;
+  })();
+  const pairNetworks = [fromChain, toChain]
+    .map((c) => (c ? oneKeyNetworkOf(c) : null))
+    .filter((n): n is AccountNetwork => !!n);
+  /** The OneKey address the coins arrive at, when the wallet button shows another one. */
+  const receiverOneKey =
+    toChain && !customReceiver && toChain.type !== 'EVM' && oneKeyAddressOf(toChain) !== shownWallet?.address
+      ? oneKeyAddressOf(toChain)
+      : undefined;
 
   const request: QuoteRequest | null = useMemo(() => {
     if (!fromChain || !toChain || !fromToken || !toToken || !amount) return null;
@@ -394,10 +496,9 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const sections = useMemo(() => {
     if (!ranking || !request) return null;
     const signableHere = (route: RankedRoute) =>
-      SIGNABLE.includes(route.provider) &&
       !route.estimateOnly &&
-      request.fromChain.type === 'EVM' &&
-      WALLET_CHAINS.includes(request.fromChain.id);
+      ((SIGNABLE.includes(route.provider) && request.fromChain.type === 'EVM' && WALLET_CHAINS.includes(request.fromChain.id)) ||
+        (STARKNET_SIGNABLE.includes(route.provider) && request.fromChain.type === 'STARKNET'));
     // Maya or THORChain from Bitcoin, Dash or Zcash: the user sends to the vault by hand.
     const depositHere = (route: RankedRoute) => {
       const cfg = thorlikeConfig(route.provider);
@@ -429,6 +530,71 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
 
   const inputUSD = ranking?.inputUSD ?? 0;
 
+  /** Under an address field: where the address comes from, and the OneKey choice for its network. */
+  const oneKeyHint = (chain: BrChain): React.ReactNode => {
+    const network = oneKeyNetworkOf(chain);
+    if (!network) return null;
+    const given = network === 'starknet' ? oneKey.starknet : oneKey.accounts[network];
+    const label = networkName(network);
+    if (given) {
+      return (
+        <span className="br-muted">
+          <button type="button" className="br-link" onClick={() => oneKeyLink.setUse(network, true)}>
+            {t('Use the OneKey address')}
+          </button>{' '}
+          <span className="br-mono">{shortAddress(given)}</span>
+        </span>
+      );
+    }
+    if (!oneKeyReady) {
+      return (
+        <span className="br-muted">
+          <button type="button" className="br-link" onClick={() => (window as any).AppOneKey?.open?.()}>
+            {t('Connect OneKey')}
+          </button>{' '}
+          {t('— it fills in your addresses.')}
+        </span>
+      );
+    }
+    if (network === 'starknet') return null;
+    return (
+      <span className="br-muted">
+        <button
+          type="button"
+          className="br-link"
+          disabled={!oneKey.networksReady}
+          title={oneKey.networksReady ? undefined : t('Reload the CoinMan tab in OneKey first')}
+          onClick={() => {
+            (window as any).AppOneKey?.openOneKey?.();
+            void oneKeyLink.connectNetwork(network).catch((err) => setNetworkError(String(err?.message ?? err)));
+          }}
+        >
+          {t('Get the {network} address from OneKey', { network: label })}
+        </button>
+        {networkError && <span className="br-warn"> {networkError}</span>}
+      </span>
+    );
+  };
+
+  /** Why a Starknet route cannot be signed in OneKey right now; null when it can. */
+  const starknetBlocker = (req: QuoteRequest): string | null => {
+    if (!oneKeyReady || !oneKeyAccount) return t('connect OneKey first: Exchange → Connect wallet → OneKey');
+    if (req.fromAddress && !sameAddress(req.fromChain, req.fromAddress, oneKeyAccount)) {
+      return t('the Starknet address above is not your OneKey account');
+    }
+    if (balance != null && balance < req.amount) return t('not enough {symbol} in the wallet', { symbol: req.fromToken.symbol });
+    return null;
+  };
+  // "Max" on Starknet's STRK keeps a little back for the network fee.
+  const maxAmount =
+    balance == null || !fromChain || !fromToken
+      ? null
+      : !isNative(fromChain, fromToken)
+        ? balance
+        : fromChain.type === 'STARKNET' && balance > STRK_FEE_RESERVE
+          ? balance - STRK_FEE_RESERVE
+          : null;
+
   return (
     <div className="br-root">
       <div className="br-layout">
@@ -436,20 +602,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           <div className="br-form__head">
             <h2>{t('Best rate')}</h2>
             <LangSwitch />
-            {/* Same wallet list as the Exchange menu's "Wallet Connect". */}
-            <button
-              type="button"
-              className={`br-wallet${evmAddress ? (viewOnly ? ' is-view' : '') : ' is-empty'}`}
-              title={
-                evmAddress
-                  ? `${evmAddress}${viewOnly ? t(' — view only, reconnect to sign') : ''}`
-                  : t('No wallet connected — quotes use a stand-in address')
-              }
-              onClick={() => void (window as any).AppExchange?.handleWalletClick?.()}
-            >
-              {evmAddress ? shortAddress(evmAddress) : t('Connect wallet')}
-              {evmAddress && viewOnly && <span className="br-wallet__view">{t('view only')}</span>}
-            </button>
+            {/* The Wallet Connect wallets and the OneKey network addresses; a click picks one. */}
+            <WalletMenu shown={shownWallet} oneKey={oneKey} pairNetworks={pairNetworks} />
             <button
               type="button"
               className="br-icon-btn"
@@ -564,12 +718,13 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
               {balance != null && fromToken && (
                 <span className={amount && balance < amount ? 'br-warn' : 'br-muted'}>
                   {t('Balance')} {formatAmount(balance, fromToken.decimals)} {fromToken.symbol}
-                  {fromChain && !isNative(fromChain, fromToken) && balance > 0n && (
+                  {maxAmount != null && maxAmount > 0n && (
                     <button
                       type="button"
                       className="br-link br-max"
+                      title={maxAmount < balance ? t('Keeps 1 {symbol} for the network fee', { symbol: fromToken.symbol }) : undefined}
                       onClick={() => {
-                        const text = formatUnits(balance, fromToken.decimals);
+                        const text = formatUnits(maxAmount, fromToken.decimals);
                         setAmountText(text);
                         update({ amount: text });
                       }}
@@ -611,6 +766,14 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                 {t('This token is {status} — check the address.', { status: t(toToken.status) })}
               </span>
             )}
+            {receiverOneKey && toChain && (
+              <span className="br-muted br-receiver-line">
+                {t('to your OneKey {network} address', { network: addressName(toChain) })}{' '}
+                <span className="br-mono" title={receiverOneKey}>
+                  {shortAddress(receiverOneKey)}
+                </span>
+              </span>
+            )}
             {receiverChoice && (
               <label className="br-check br-receiver-toggle">
                 <input
@@ -650,9 +813,9 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
             )}
           </div>
 
-          {addressChains.length > 0 && (
+          {fieldChains.length > 0 && (
           <div className="br-addresses">
-            {addressChains.map((chain) => {
+            {fieldChains.map((chain) => {
               const key = addressKey(chain);
               const value = typedAddress(chain);
               const invalid = value.trim() !== '' && !isAddressFor(chain, value);
@@ -664,9 +827,12 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                     className={`br-input${invalid ? ' is-invalid' : ''}`}
                     placeholder={t('Your {name} address — for quotes, payouts and refunds', { name })}
                     value={value}
-                    onChange={(e) => update({ addresses: { ...addresses, [key]: e.target.value } })}
+                    onChange={(e) => {
+                      update({ addresses: { ...addresses, [key]: e.target.value } });
+                    }}
                   />
                   {invalid && <span className="br-warn">{t('Not a valid {name} address.', { name })}</span>}
+                  {oneKeyHint(chain)}
                 </label>
               );
             })}
@@ -754,11 +920,13 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                     bestNetUSD={bestNet}
                     onOpenSite={openSite}
                     swapBlocker={
-                      viewOnly
-                        ? t('This wallet is view only — reconnect it (Exchange → Wallet Connect) to swap')
-                        : executionBlocker(route, request, WALLET_CHAINS, balance)
+                      request.fromChain.type === 'STARKNET'
+                        ? starknetBlocker(request)
+                        : viewOnly
+                          ? t('This wallet is view only — reconnect it (Exchange → Wallet Connect) to swap')
+                          : executionBlocker(route, request, WALLET_CHAINS, balance)
                     }
-                    onSwap={() => setExecuting(route)}
+                    onSwap={() => (request.fromChain.type === 'STARKNET' ? setStarknetExecuting(route) : setExecuting(route))}
                   />
                 )}
               />
@@ -858,6 +1026,17 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           req={request}
           onClose={(finished) => {
             setExecuting(null);
+            if (finished) setRefreshTick((n) => n + 1);
+          }}
+        />
+      )}
+
+      {starknetExecuting && request && (
+        <StarknetPanel
+          route={starknetExecuting}
+          req={request}
+          onClose={(finished) => {
+            setStarknetExecuting(null);
             if (finished) setRefreshTick((n) => n + 1);
           }}
         />

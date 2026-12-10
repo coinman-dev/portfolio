@@ -3,6 +3,7 @@ import { PROJECT_ID } from './project';
 import { defaultMetadata } from './wallet';
 import { walletConnectStorage, walletStore } from './store';
 import { createOneKeyLink } from '../onekey/coinman';
+import { ONEKEY_NETWORKS } from '../onekey/protocol';
 import { diag } from '../diag';
 
 /**
@@ -30,6 +31,7 @@ export const oneKeyLink = createOneKeyLink({
     if (summary) walletStore.set(SUMMARY_KEY, JSON.stringify(summary));
     else walletStore.remove(SUMMARY_KEY);
   },
+  loadSummary: () => JSON.parse(walletStore.get(SUMMARY_KEY) ?? 'null'),
   log: (level, message) => diag(level, 'ONEKEY', message),
 });
 
@@ -42,4 +44,8 @@ export const CoinmanOneKey = {
   cancelPairing: oneKeyLink.cancelPairing,
   ping: oneKeyLink.ping,
   disconnect: oneKeyLink.disconnect,
+  refreshNetworks: oneKeyLink.refreshNetworks,
+  connectNetwork: oneKeyLink.connectNetwork,
+  setUse: oneKeyLink.setUse,
+  networks: ONEKEY_NETWORKS,
 };

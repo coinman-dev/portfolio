@@ -133,13 +133,20 @@ var AppOneKey = (function () {
                 ? 'not answering — open the CoinMan tab in OneKey\'s Browser (OneKey restores it at start), then ' +
                     '<a href="#" onclick="AppOneKey.ping(); return false;">check again</a>'
                 : 'checking…';
-        var rows = check(true, true, 'Starknet', '<code>' + esc(status.starknet) + '</code>') +
-            check(online === true, online === false, 'CoinMan tab in OneKey', pageHint);
+        var rows = check(true, true, 'Starknet', '<code>' + esc(status.starknet) + '</code>');
+        var nets = (window.CoinmanOneKey && window.CoinmanOneKey.networks) || [];
+        nets.forEach(function (n) {
+            var address = status.accounts && status.accounts[n.id];
+            if (address) rows += check(true, false, n.name, '<code>' + esc(address) + '</code>');
+        });
+        rows += check(online === true, online === false, 'CoinMan tab in OneKey', pageHint);
         var days = status.sessionExpiresAt ? Math.max(0, Math.round((status.sessionExpiresAt - Date.now()) / 86400000)) : null;
         return '<ul class="dashcore-checks">' + rows + '</ul>' +
             '<p class="wallet-modal-intro wallet-modal-note">The connection renews itself whenever the CoinMan tab is open in OneKey' +
             (days != null ? ' (now ' + days + ' d left)' : '') + '. ' +
-            '<a href="#" onclick="AppOneKey.openOneKey(); return false;">Bring OneKey to the front</a></p>';
+            '<a href="#" onclick="AppOneKey.openOneKey(); return false;">Bring OneKey to the front</a></p>' +
+            '<p class="wallet-modal-intro wallet-modal-note">Solana, Tron, Bitcoin and the other networks are connected one by one in ' +
+            '<a href="#" onclick="AppOneKey.close(); AppExchange.handleWalletClick(event); return false;">Exchange → Wallet Connect</a> (OneKey Connect).</p>';
     }
 
     function render() {

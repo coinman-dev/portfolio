@@ -309,6 +309,26 @@ const STARKNET_TOKENS: Array<[symbol: string, name: string, address: string, dec
   ['DAI', 'Dai', '0x05574eb6b8789a91466f902c380d978e472db68170ff82a5b650b95a58ddf4ad', 18],
 ];
 
+/**
+ * DefiLlama's market prices for Starknet tokens. Layerswap's own prices can
+ * lag the market by more than 1%, which made fair quotes look "too good to be true".
+ */
+async function starknetPrices(addresses: string[]): Promise<Map<string, number>> {
+  const prices = new Map<string, number>();
+  try {
+    const ids = addresses.map((a) => `starknet:${a}`).join(',');
+    const res = await fetch(`https://coins.llama.fi/prices/current/${ids}`, { signal: AbortSignal.timeout(10_000) });
+    const coins = (await res.json())?.coins ?? {};
+    for (const [id, coin] of Object.entries<any>(coins)) {
+      const price = Number(coin?.price);
+      if (price > 0) prices.set(starknetAddress(id.slice('starknet:'.length)), price);
+    }
+  } catch (err) {
+    console.warn('[BestRate] DefiLlama Starknet prices unavailable:', err);
+  }
+  return prices;
+}
+
 async function starknetTokens(): Promise<BrToken[]> {
   // Prices (and any token Layerswap adds) from its network list; the list
   // above still serves when Layerswap does not answer, unpriced.
@@ -324,6 +344,7 @@ async function starknetTokens(): Promise<BrToken[]> {
   const extra = [...listed.entries()]
     .filter(([address]) => !known.has(address))
     .map(([address, t]) => [String(t.symbol), String(t.display_asset ?? t.symbol), address, Number(t.decimals)] as const);
+  const llama = await starknetPrices([...STARKNET_TOKENS, ...extra].map(([, , address]) => address));
   const tokens = [...STARKNET_TOKENS, ...extra].map(([symbol, name, address, decimals]): BrToken => {
     const t = listed.get(address);
     return {
@@ -333,7 +354,7 @@ async function starknetTokens(): Promise<BrToken[]> {
       name,
       decimals,
       logo: t?.logo,
-      priceUSD: Number(t?.price_in_usd) || 0,
+      priceUSD: llama.get(address) || Number(t?.price_in_usd) || 0,
       status: 'verified',
       coinKey: symbol.toUpperCase(),
     };

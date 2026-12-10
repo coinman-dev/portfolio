@@ -1,6 +1,12 @@
 import type SignClient from '@walletconnect/sign-client';
 import type { SessionTypes } from '@walletconnect/types';
 import {
+  COINMAN_CHAIN,
+  COINMAN_NAMESPACE,
+  isOneKeyNetwork,
+  type NetworkAccount,
+  type NetworksReply,
+  type OneKeyNetwork,
   STARKNET_MAINNET,
   STARKNET_NAMESPACE,
   pageLink,
@@ -34,14 +40,33 @@ export interface OneKeyStatus {
   /** When the session ends unless renewed (ms). */
   sessionExpiresAt: number | null;
   error: string | null;
+  /** Addresses OneKey gave for the other networks (Solana, Tron…), also the last known ones. */
+  accounts: Partial<Record<OneKeyNetwork, string>>;
+  /** Networks OneKey offers the page; null until the page answered. */
+  available: OneKeyNetwork[] | null;
+  /** The session carries the CoinMan namespace (the page is new enough for other networks). */
+  networksReady: boolean;
+  /** Per network: use the OneKey address in the app (default) or not. */
+  use: Partial<Record<AccountNetwork, boolean>>;
+}
+
+/** Starknet plus the other networks: what the app can pick a OneKey address for. */
+export type AccountNetwork = 'starknet' | OneKeyNetwork;
+
+/** What is kept between runs (data/wallets.json) — public addresses and choices only. */
+export interface OneKeySummary {
+  starknet: string;
+  accounts?: Partial<Record<OneKeyNetwork, string>>;
+  use?: Partial<Record<AccountNetwork, boolean>>;
 }
 
 export interface OneKeyLinkOptions {
   client: () => Promise<SignClient>;
   /** False when nothing was saved: restoring then skips the relay connection. */
   hasSaved?: () => boolean;
-  /** Remembers the account for the menu mark shown before this code loads. */
-  saveSummary?: (summary: { starknet: string } | null) => void;
+  /** Remembers the accounts (the menu mark is shown from it before this code loads). */
+  saveSummary?: (summary: OneKeySummary | null) => void;
+  loadSummary?: () => OneKeySummary | null;
   log?: (level: 'info' | 'warn' | 'error', message: string) => void;
 }
 
@@ -74,16 +99,34 @@ function starknetOf(session: SessionTypes.Struct | undefined): string {
 export function createOneKeyLink(options: OneKeyLinkOptions) {
   const log = options.log ?? (() => {});
   const listeners = new Set<(status: OneKeyStatus) => void>();
+  const saved = (() => {
+    try {
+      return options.loadSummary?.() ?? null;
+    } catch {
+      return null;
+    }
+  })();
   let status: OneKeyStatus = {
     state: 'starting',
-    starknet: null,
+    starknet: saved?.starknet || null,
     online: null,
     link: null,
     code: null,
     linkExpiresAt: null,
     sessionExpiresAt: null,
     error: null,
+    accounts: { ...(saved?.accounts ?? {}) },
+    available: null,
+    networksReady: false,
+    use: { ...(saved?.use ?? {}) },
   };
+  let networksAsked: Promise<void> | null = null;
+
+  function save(): void {
+    options.saveSummary?.(
+      status.starknet ? { starknet: status.starknet, accounts: status.accounts, use: status.use } : null
+    );
+  }
   let topic: string | null = null;
   let pairingRun = 0;
   let clientPromise: Promise<SignClient> | null = null;
@@ -102,7 +145,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     if (address !== status.starknet) {
       log('info', address ? `Starknet account ${short(address)}` : 'no Starknet account in the session');
     }
-    options.saveSummary?.(address ? { starknet: address } : null);
+    const networksReady = !!session.namespaces?.coinman;
     set({
       state: 'connected',
       starknet: address || null,
@@ -111,7 +154,10 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
       linkExpiresAt: null,
       sessionExpiresAt: session.expiry * 1000,
       error: null,
+      networksReady,
     });
+    save();
+    if (networksReady && status.available === null) void refreshNetworks();
   }
 
   function dropped(reason: string): void {
@@ -123,6 +169,10 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
       online: null,
       sessionExpiresAt: null,
       error: reason,
+      accounts: {},
+      available: null,
+      networksReady: false,
+      use: {},
     });
   }
 
@@ -182,7 +232,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
   /** Picks up the session saved at an earlier run, without asking anything. */
   async function restore(): Promise<OneKeyStatus> {
     if (options.hasSaved && !options.hasSaved() && !clientPromise) {
-      if (status.state === 'starting') set({ state: 'idle' });
+      if (status.state === 'starting') set({ state: 'idle', starknet: null, accounts: {}, use: {} });
       return status;
     }
     try {
@@ -196,7 +246,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
         void c.disconnect({ topic: old.topic, reason: { code: 6000, message: 'Replaced by a newer connection' } }).catch(() => {});
       }
       if (!session) {
-        if (status.state === 'starting') set({ state: 'idle' });
+        if (status.state === 'starting') set({ state: 'idle', starknet: null, accounts: {}, use: {} });
         options.saveSummary?.(null);
         return status;
       }
@@ -225,7 +275,9 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     }
     const c = await client();
     const run = ++pairingRun;
-    const { uri, approval } = await c.connect({ optionalNamespaces: { starknet: STARKNET_NAMESPACE } });
+    const { uri, approval } = await c.connect({
+      optionalNamespaces: { starknet: STARKNET_NAMESPACE, coinman: COINMAN_NAMESPACE },
+    });
     if (!uri) throw new Error('WalletConnect gave no pairing link');
     const code = pairingCode(pairingTopic(uri));
     log('info', `pairing link for OneKey made, code ${code}`);
@@ -307,13 +359,16 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     return pinging;
   }
 
-  async function request<T>(method: string, params: unknown): Promise<T> {
+  async function request<T>(method: string, params: unknown, chainId: string = STARKNET_MAINNET): Promise<T> {
     const c = await client();
     const session = current(c);
     if (!topic || !session) throw new Error('OneKey is not connected (Exchange → Connect wallet → OneKey).');
+    if (chainId === COINMAN_CHAIN && !session.namespaces?.coinman) {
+      throw new Error('The CoinMan page in OneKey is an older version: reload it in OneKey (or open the link again).');
+    }
     const result = await c.request<T>({
       topic,
-      chainId: STARKNET_MAINNET,
+      chainId,
       request: { method, params },
       expiry: REQUEST_EXPIRY_S,
     });
@@ -337,6 +392,43 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     return result.signature;
   }
 
+  /** Asks the page which networks OneKey offers and the addresses it already gave. */
+  function refreshNetworks(): Promise<void> {
+    networksAsked ??= (async () => {
+      try {
+        const reply = await request<NetworksReply>('coinman_networks', {}, COINMAN_CHAIN);
+        const accounts: Partial<Record<OneKeyNetwork, string>> = {};
+        for (const item of reply?.accounts ?? []) {
+          if (isOneKeyNetwork(item?.network) && item.address) accounts[item.network] = String(item.address);
+        }
+        const available = (reply?.available ?? []).filter(isOneKeyNetwork);
+        set({ accounts: { ...status.accounts, ...accounts }, available });
+        save();
+      } catch (err) {
+        log('warn', `OneKey networks not read: ${message(err)}`);
+      }
+    })().finally(() => {
+      networksAsked = null;
+    });
+    return networksAsked;
+  }
+
+  /** Asks OneKey (its connect window, through the page) for one network's address. */
+  async function connectNetwork(network: OneKeyNetwork): Promise<string> {
+    const reply = await request<NetworkAccount>('coinman_connectNetwork', { network }, COINMAN_CHAIN);
+    if (!reply?.address || reply.network !== network) throw new Error('OneKey gave no address.');
+    log('info', `${network} address ${short(reply.address)} from OneKey`);
+    set({ accounts: { ...status.accounts, [network]: reply.address }, use: { ...status.use, [network]: true } });
+    save();
+    return reply.address;
+  }
+
+  /** Whether the app uses the OneKey address for this network (it does unless switched off). */
+  function setUse(network: AccountNetwork, on: boolean): void {
+    set({ use: { ...status.use, [network]: on } });
+    save();
+  }
+
   async function disconnect(): Promise<void> {
     pairingRun += 1;
     const c = await client();
@@ -358,6 +450,10 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
       linkExpiresAt: null,
       sessionExpiresAt: null,
       error: null,
+      accounts: {},
+      available: null,
+      networksReady: false,
+      use: {},
     });
   }
 
@@ -376,6 +472,9 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     ping,
     request,
     invoke,
+    refreshNetworks,
+    connectNetwork,
+    setUse,
     signTypedData,
     disconnect,
     subscribe,

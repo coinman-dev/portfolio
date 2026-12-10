@@ -1262,6 +1262,36 @@ body.show-cur-price .col-cur-price {
     max-height: 320px;
     overflow-y: auto;
 }
+.wallet-section-title {
+    margin: 14px 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text);
+}
+.wallet-section-title span {
+    margin-left: 6px;
+    font-weight: 400;
+    color: var(--color-text-muted);
+}
+#wallet-modal-onekey {
+    max-height: 260px;
+}
+.wallet-row.is-off .wallet-row-address {
+    opacity: 0.6;
+}
+.wallet-row-connect {
+    padding: 3px 10px;
+    font-size: 12px;
+    border: 1px solid var(--color-accent);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-accent-link);
+    cursor: pointer;
+}
+.wallet-row-connect:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
 .wallet-list-empty {
     color: var(--color-text-muted);
     font-size: 13px;
@@ -1857,4 +1887,14 @@ body.show-cur-price .col-cur-price {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Why the OneKey network Connect buttons are off. */
+.wallet-onekey-note {
+    margin: 0 0 8px;
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 140, 0, 0.45);
+    border-radius: 8px;
+    color: #ffb347;
+    font-size: 13px;
 }

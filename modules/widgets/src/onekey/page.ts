@@ -1,6 +1,14 @@
 import type SignClient from '@walletconnect/sign-client';
 import type { SessionTypes, SignClientTypes } from '@walletconnect/types';
 import {
+  COINMAN_ACCOUNT,
+  COINMAN_CHAIN,
+  COINMAN_NAMESPACE,
+  ONEKEY_NETWORKS,
+  isOneKeyNetwork,
+  type NetworkAccount,
+  type NetworksReply,
+  type OneKeyNetwork,
   STARKNET_EVENTS,
   STARKNET_MAINNET,
   STARKNET_MAINNET_HEX,
@@ -12,6 +20,7 @@ import {
   type InvokeParams,
   type SignTypedDataParams,
 } from './protocol';
+import { NETWORK_ADAPTERS } from './networks';
 
 /**
  * The page's side of the OneKey link (protocol.ts): the wallet end of the
@@ -41,11 +50,23 @@ export interface PageScreen {
   changed(): void;
 }
 
+/** Where the page keeps the addresses OneKey gave it for the other networks. */
+export interface NetworkMemory {
+  load(): Partial<Record<OneKeyNetwork, string>>;
+  save(accounts: Partial<Record<OneKeyNetwork, string>>): void;
+}
+
 export interface RelayWalletOptions {
   client: SignClient;
   starknet: () => StarknetProvider | null;
+  /** OneKey's provider hub (`window.$onekey`) for the other networks. */
+  oneKey?: () => any;
+  memory?: NetworkMemory;
   screen: PageScreen;
 }
+
+/** The CoinMan namespace as the page approves it. */
+const coinmanNamespace = (): SessionTypes.Namespaces[string] => ({ ...COINMAN_NAMESPACE, accounts: [COINMAN_ACCOUNT] });
 
 const USER_REJECTED = { code: 5000, message: 'User rejected.' };
 const UNSUPPORTED_CHAINS = { code: 5100, message: 'Only Starknet mainnet is offered here.' };
@@ -89,9 +110,80 @@ function asksForStarknet(params: SignClientTypes.EventArguments['session_proposa
   return other.length === 0 && chains.includes(STARKNET_MAINNET);
 }
 
-export function startRelayWallet({ client, starknet, screen }: RelayWalletOptions) {
+export function startRelayWallet({ client, starknet, oneKey = () => null, memory, screen }: RelayWalletOptions) {
   let oneKeyAccount = '';
   let oneKeyChain = '';
+  const networkAccounts: Partial<Record<OneKeyNetwork, string>> = { ...(memory?.load() ?? {}) };
+
+  function availableNetworks(): OneKeyNetwork[] {
+    const root = oneKey();
+    return ONEKEY_NETWORKS.map((n) => n.id).filter((id) => {
+      try {
+        return NETWORK_ADAPTERS[id].available(root);
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  function remember(network: OneKeyNetwork, address: string): void {
+    if (networkAccounts[network] === address) return;
+    if (address) networkAccounts[network] = address;
+    else delete networkAccounts[network];
+    memory?.save(networkAccounts);
+    screen.changed();
+  }
+
+  /** Addresses OneKey already gave, re-read without its window where the network allows it. */
+  async function networksReply(): Promise<NetworksReply> {
+    const root = oneKey();
+    const available = availableNetworks();
+    await Promise.all(
+      available.map(async (id) => {
+        const silent = NETWORK_ADAPTERS[id].silent;
+        if (!silent || !networkAccounts[id]) return;
+        try {
+          const address = await silent(root);
+          if (address) remember(id, address);
+        } catch {
+          // Keep the remembered address: OneKey may just be locked.
+        }
+      })
+    );
+    const accounts: NetworkAccount[] = available
+      .filter((id) => networkAccounts[id])
+      .map((id) => ({ network: id, address: networkAccounts[id]! }));
+    return { available, accounts };
+  }
+
+  async function connectNetwork(network: OneKeyNetwork): Promise<NetworkAccount> {
+    const root = oneKey();
+    const adapter = NETWORK_ADAPTERS[network];
+    const name = ONEKEY_NETWORKS.find((n) => n.id === network)?.name ?? network;
+    if (!adapter.available(root)) throw Object.assign(new Error(`OneKey does not offer ${name} here.`), { code: 5100 });
+    const address = await adapter.connect(root);
+    if (!address) throw Object.assign(new Error(`OneKey gave no ${name} address.`), { code: 4100 });
+    remember(network, address);
+    screen.log(`${name}: ${short(address)}`);
+    return { network, address };
+  }
+
+  /** Sessions made before the other networks get the CoinMan namespace. */
+  async function addCoinmanNamespace(): Promise<void> {
+    for (const session of sessions()) {
+      if (session.namespaces?.coinman) continue;
+      try {
+        const { acknowledged } = await client.update({
+          topic: session.topic,
+          namespaces: { ...session.namespaces, coinman: coinmanNamespace() },
+        });
+        await acknowledged();
+        screen.log('Other networks enabled for CoinMan');
+      } catch {
+        // CoinMan is not running: the next visit does it.
+      }
+    }
+  }
 
   function provider(): StarknetProvider {
     const p = starknet();
@@ -130,6 +222,7 @@ export function startRelayWallet({ client, starknet, screen }: RelayWalletOption
     for (const session of sessions()) {
       if (!address || starknetOf(session) === address) continue;
       const namespaces: SessionTypes.Namespaces = {
+        ...session.namespaces,
         starknet: { ...session.namespaces.starknet, accounts: [starknetAccountId(address)] },
       };
       try {
@@ -191,6 +284,7 @@ export function startRelayWallet({ client, starknet, screen }: RelayWalletOption
             methods: STARKNET_METHODS,
             events: STARKNET_EVENTS,
           },
+          coinman: coinmanNamespace(),
         },
       });
       await acknowledged();
@@ -221,6 +315,24 @@ export function startRelayWallet({ client, starknet, screen }: RelayWalletOption
     }
     const account = starknetOf(session);
     screen.log(`CoinMan asks: ${method}`);
+    if (params.chainId === COINMAN_CHAIN) {
+      try {
+        let result: unknown;
+        if (method === 'coinman_networks') {
+          result = await networksReply();
+        } else if (method === 'coinman_connectNetwork') {
+          if (!isOneKeyNetwork(args?.network)) throw Object.assign(new Error('Unknown network'), { code: -32602 });
+          result = await connectNetwork(args.network);
+        } else {
+          throw Object.assign(new Error(`${method} is not offered here`), { code: 4200 });
+        }
+        await answer(topic, id, result);
+      } catch (err) {
+        screen.log(`${method}: ${errorText(err)}`, true);
+        await fail(topic, id, errorCode(err), errorText(err)).catch(() => {});
+      }
+      return;
+    }
     try {
       if (params.chainId !== STARKNET_MAINNET) throw Object.assign(new Error('Only Starknet mainnet'), { code: 5100 });
       const now = await oneKeyStarknet(false);
@@ -294,6 +406,7 @@ export function startRelayWallet({ client, starknet, screen }: RelayWalletOption
     } catch (err) {
       screen.log(errorText(err), true);
     }
+    await addCoinmanNamespace();
     await renew();
   }
 
@@ -335,5 +448,6 @@ export function startRelayWallet({ client, starknet, screen }: RelayWalletOption
         expiresAt: s.expiry * 1000,
       })),
     oneKey: () => ({ available: !!starknet(), account: oneKeyAccount, mainnet: onMainnet() }),
+    networks: () => ({ available: availableNetworks(), accounts: { ...networkAccounts } }),
   };
 }
