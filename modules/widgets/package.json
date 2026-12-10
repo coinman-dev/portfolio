@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "./node_modules/.bin/vite",
-    "build": "./node_modules/.bin/vite build"
+    "build": "./node_modules/.bin/vite build",
+    "build:onekey-page": "./node_modules/.bin/esbuild src/onekeyPage/main.ts --bundle --format=iife --platform=browser --target=es2020 --minify --legal-comments=none --define:process.env.NODE_ENV=\\\"production\\\" --define:global=window --outfile=../../pages/onekey/onekey.js"
   },
   "dependencies": {
     "@cowprotocol/widget-lib": "^4.11.0",

@@ -120,6 +120,10 @@
 						<span class="wallet-menu-label">Dash Core</span>
 						<span class="wallet-menu-status" id="menu-dashcore-status"></span>
 					</div>
+					<div class="dropdown-item dropdown-item-wallet dropdown-item-sub" id="menu-exchange-onekey" onclick="AppOneKey.open(event)">
+						<span class="wallet-menu-label">OneKey</span>
+						<span class="wallet-menu-status" id="menu-onekey-status"></span>
+					</div>
 					<div class="dropdown-divider"></div>
 					<div class="dropdown-item" id="menu-exchange-bestrate" onclick="AppExchange.selectExchangeModule('bestrate')">
 						<span>Best Rate</span>
@@ -594,6 +598,28 @@
 		<div class="modal-footer wallet-modal-footer">
 			<button id="dashcore-forget-btn" class="btn btn-red" onclick="AppDashCore.forget()">DISCONNECT</button>
 			<button class="btn btn-outline" onclick="AppDashCore.close()">CLOSE</button>
+		</div>
+	</div>
+</div>
+<!-- MODAL: Exchange → Connect wallet → OneKey (onekey.js) -->
+<div id="modal-onekey" class="modal">
+	<div class="modal-content dashcore-modal onekey-modal">
+		<div class="modal-header">
+			<span>OneKey</span>
+			<span class="close-btn" onclick="AppOneKey.close()">&times;</span>
+		</div>
+		<div class="modal-body">
+			<p class="wallet-modal-intro">
+				Networks that OneKey does not offer through WalletConnect — Starknet first — are connected through the CoinMan page
+				opened once in the browser inside the OneKey desktop app. CoinMan and the page talk through the WalletConnect relay,
+				end-to-end encrypted, and OneKey shows every connection and every transaction for your confirmation.
+				EVM networks stay on Wallet Connect.
+			</p>
+			<div id="onekey-body" class="dashcore-result"></div>
+		</div>
+		<div class="modal-footer wallet-modal-footer">
+			<button id="onekey-forget-btn" class="btn btn-red" onclick="AppOneKey.forget()">DISCONNECT</button>
+			<button class="btn btn-outline" onclick="AppOneKey.close()">CLOSE</button>
 		</div>
 	</div>
 </div>
@@ -1275,6 +1301,7 @@
 <script src="modules-common.js"></script>
 <script src="exchange.js"></script>
 <script src="dashcore.js"></script>
+<script src="onekey.js"></script>
 <script src="privacy.js"></script>
 <script src="earn.js"></script>
 <script src="tabs.js"></script>

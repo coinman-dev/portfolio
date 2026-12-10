@@ -16,8 +16,9 @@ import { diag } from '../diag';
 import { forgetWalletConnectStorage, walletConnectStorage, walletStore } from './store';
 import { holdOverlay } from './overlay';
 import { WALLET_CHAINS } from './chains';
+import { PROJECT_ID } from './project';
 
-export const PROJECT_ID = '927c5d6fc3d30f43842ac0b9e0714891';
+export { PROJECT_ID };
 
 export const defaultMetadata = {
   name: 'CoinMan Portfolio Tracker',

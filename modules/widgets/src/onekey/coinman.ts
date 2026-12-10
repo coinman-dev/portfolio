@@ -1,0 +1,386 @@
+import type SignClient from '@walletconnect/sign-client';
+import type { SessionTypes } from '@walletconnect/types';
+import {
+  STARKNET_MAINNET,
+  STARKNET_NAMESPACE,
+  pageLink,
+  pairingCode,
+  pairingTopic,
+  starknetFromAccount,
+  type InvokeParams,
+  type SignTypedDataParams,
+  type StarknetCall,
+} from './protocol';
+
+/**
+ * CoinMan's side of the OneKey link: the dApp end of a WalletConnect session
+ * whose wallet end is the CoinMan page in OneKey's browser (protocol.ts).
+ * The client and the storage come from outside, so the same code runs in the
+ * app (wallet/onekey.ts) and in tests.
+ */
+
+export type OneKeyState = 'starting' | 'idle' | 'pairing' | 'connected';
+
+export interface OneKeyStatus {
+  state: OneKeyState;
+  /** The connected Starknet account (normalized), or the last known one. */
+  starknet: string | null;
+  /** Did the page answer the last check? null: not checked yet. */
+  online: boolean | null;
+  /** While pairing: the link for OneKey, the check code, when the link expires (ms). */
+  link: string | null;
+  code: string | null;
+  linkExpiresAt: number | null;
+  /** When the session ends unless renewed (ms). */
+  sessionExpiresAt: number | null;
+  error: string | null;
+}
+
+export interface OneKeyLinkOptions {
+  client: () => Promise<SignClient>;
+  /** False when nothing was saved: restoring then skips the relay connection. */
+  hasSaved?: () => boolean;
+  /** Remembers the account for the menu mark shown before this code loads. */
+  saveSummary?: (summary: { starknet: string } | null) => void;
+  log?: (level: 'info' | 'warn' | 'error', message: string) => void;
+}
+
+/** A pairing link lives as long as WalletConnect keeps the proposal. */
+const LINK_LIFETIME_MS = 5 * 60_000;
+/** Renew a session once less than this is left of its 7 days. */
+const RENEW_BEFORE_MS = 6 * 24 * 3600_000;
+const PING_TIMEOUT_MS = 15_000;
+/** The user answers in OneKey, possibly on the hardware device. */
+const REQUEST_EXPIRY_S = 300;
+
+function short(address: string): string {
+  return address.length > 14 ? `${address.slice(0, 8)}…${address.slice(-4)}` : address;
+}
+
+function message(err: unknown): string {
+  const text = (err as any)?.message ?? (typeof err === 'string' ? err : '');
+  return String(text || 'Unknown error').slice(0, 300);
+}
+
+function starknetOf(session: SessionTypes.Struct | undefined): string {
+  const accounts = session?.namespaces?.starknet?.accounts ?? [];
+  for (const account of accounts) {
+    const address = starknetFromAccount(account);
+    if (address) return address;
+  }
+  return '';
+}
+
+export function createOneKeyLink(options: OneKeyLinkOptions) {
+  const log = options.log ?? (() => {});
+  const listeners = new Set<(status: OneKeyStatus) => void>();
+  let status: OneKeyStatus = {
+    state: 'starting',
+    starknet: null,
+    online: null,
+    link: null,
+    code: null,
+    linkExpiresAt: null,
+    sessionExpiresAt: null,
+    error: null,
+  };
+  let topic: string | null = null;
+  let pairingRun = 0;
+  let clientPromise: Promise<SignClient> | null = null;
+  let pinging: Promise<boolean> | null = null;
+
+  function set(patch: Partial<OneKeyStatus>): void {
+    const next = { ...status, ...patch };
+    if (JSON.stringify(next) === JSON.stringify(status)) return;
+    status = next;
+    listeners.forEach((listener) => listener(status));
+  }
+
+  function adopt(session: SessionTypes.Struct): void {
+    const address = starknetOf(session);
+    topic = session.topic;
+    if (address !== status.starknet) {
+      log('info', address ? `Starknet account ${short(address)}` : 'no Starknet account in the session');
+    }
+    options.saveSummary?.(address ? { starknet: address } : null);
+    set({
+      state: 'connected',
+      starknet: address || null,
+      link: null,
+      code: null,
+      linkExpiresAt: null,
+      sessionExpiresAt: session.expiry * 1000,
+      error: null,
+    });
+  }
+
+  function dropped(reason: string): void {
+    topic = null;
+    options.saveSummary?.(null);
+    set({
+      state: 'idle',
+      starknet: null,
+      online: null,
+      sessionExpiresAt: null,
+      error: reason,
+    });
+  }
+
+  function current(client: SignClient): SessionTypes.Struct | undefined {
+    if (!topic) return undefined;
+    try {
+      return client.session.get(topic);
+    } catch {
+      return undefined;
+    }
+  }
+
+  function listen(client: SignClient): void {
+    client.on('session_delete', ({ topic: gone }) => {
+      if (gone !== topic) return;
+      log('info', 'the page in OneKey ended the connection');
+      dropped('OneKey or the CoinMan page in it ended the connection.');
+    });
+    client.on('session_expire', ({ topic: gone }) => {
+      if (gone !== topic) return;
+      log('info', 'the OneKey connection expired');
+      dropped('The connection expired: the CoinMan page was not opened in OneKey for a week. Connect again.');
+    });
+    client.on('session_update', ({ topic: changed }) => {
+      if (changed !== topic) return;
+      const session = current(client);
+      if (session) adopt(session);
+    });
+    client.on('session_event', ({ topic: from, params }) => {
+      if (from !== topic) return;
+      if (params?.event?.name === 'accountsChanged') {
+        // The page follows with session_update; this only marks it online.
+        set({ online: true });
+      }
+    });
+    client.on('session_extend', ({ topic: renewed }) => {
+      if (renewed !== topic) return;
+      const session = current(client);
+      if (session) set({ sessionExpiresAt: session.expiry * 1000 });
+    });
+  }
+
+  function client(): Promise<SignClient> {
+    clientPromise ??= options.client().then(
+      (c) => {
+        listen(c);
+        return c;
+      },
+      (err) => {
+        clientPromise = null;
+        throw err;
+      },
+    );
+    return clientPromise;
+  }
+
+  /** Picks up the session saved at an earlier run, without asking anything. */
+  async function restore(): Promise<OneKeyStatus> {
+    if (options.hasSaved && !options.hasSaved() && !clientPromise) {
+      if (status.state === 'starting') set({ state: 'idle' });
+      return status;
+    }
+    try {
+      const c = await client();
+      const sessions = c.session
+        .getAll()
+        .filter((s) => s.acknowledged && starknetOf(s))
+        .sort((a, b) => b.expiry - a.expiry);
+      const [session, ...stale] = sessions;
+      for (const old of stale) {
+        void c.disconnect({ topic: old.topic, reason: { code: 6000, message: 'Replaced by a newer connection' } }).catch(() => {});
+      }
+      if (!session) {
+        if (status.state === 'starting') set({ state: 'idle' });
+        options.saveSummary?.(null);
+        return status;
+      }
+      adopt(session);
+      if (session.expiry * 1000 - Date.now() < RENEW_BEFORE_MS) {
+        await c.extend({ topic: session.topic }).then(
+          ({ acknowledged }) => acknowledged(),
+          () => undefined,
+        ).catch(() => undefined);
+      }
+      void ping();
+    } catch (err) {
+      log('warn', `OneKey connection could not be restored: ${message(err)}`);
+      set({ state: status.starknet ? status.state : 'idle', error: message(err) });
+    }
+    return status;
+  }
+
+  /**
+   * Starts a pairing and returns the link to open in OneKey. The session
+   * comes later, when the user approves on the page and in OneKey.
+   */
+  async function connect(): Promise<OneKeyStatus> {
+    if (status.state === 'pairing' && status.linkExpiresAt && status.linkExpiresAt > Date.now() + 30_000) {
+      return status;
+    }
+    const c = await client();
+    const run = ++pairingRun;
+    const { uri, approval } = await c.connect({ optionalNamespaces: { starknet: STARKNET_NAMESPACE } });
+    if (!uri) throw new Error('WalletConnect gave no pairing link');
+    const code = pairingCode(pairingTopic(uri));
+    log('info', `pairing link for OneKey made, code ${code}`);
+    set({
+      state: 'pairing',
+      link: pageLink(uri),
+      code,
+      linkExpiresAt: Date.now() + LINK_LIFETIME_MS,
+      error: null,
+    });
+    approval().then(
+      async (session) => {
+        if (run !== pairingRun) {
+          // Cancelled meanwhile: do not keep a connection nobody waits for.
+          await c.disconnect({ topic: session.topic, reason: { code: 6000, message: 'Cancelled in CoinMan' } }).catch(() => {});
+          return;
+        }
+        if (!starknetOf(session)) {
+          await c.disconnect({ topic: session.topic, reason: { code: 5100, message: 'No Starknet account' } }).catch(() => {});
+          set({ state: 'idle', link: null, code: null, linkExpiresAt: null, error: 'The page connected without a Starknet account.' });
+          return;
+        }
+        const previous = topic;
+        adopt(session);
+        set({ online: true });
+        log('info', 'OneKey connected');
+        if (previous && previous !== session.topic) {
+          await c.disconnect({ topic: previous, reason: { code: 6000, message: 'Replaced by a newer connection' } }).catch(() => {});
+        }
+      },
+      (err) => {
+        if (run !== pairingRun) return;
+        const text = message(err);
+        log('warn', `OneKey pairing ended: ${text}`);
+        const expired = /expire/i.test(text);
+        set({
+          state: topic ? 'connected' : 'idle',
+          link: null,
+          code: null,
+          linkExpiresAt: null,
+          error: expired ? 'The link expired before it was opened in OneKey. Make a new one.' : `Not connected: ${text}`,
+        });
+      },
+    );
+    return status;
+  }
+
+  function cancelPairing(): void {
+    if (status.state !== 'pairing') return;
+    pairingRun += 1;
+    set({ state: topic ? 'connected' : 'idle', link: null, code: null, linkExpiresAt: null, error: null });
+  }
+
+  /** Asks the page whether it is there (its tab open in OneKey). */
+  function ping(): Promise<boolean> {
+    if (pinging) return pinging;
+    pinging = (async () => {
+      const c = await client();
+      if (!topic || !current(c)) return false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          c.ping({ topic }),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('timeout')), PING_TIMEOUT_MS);
+          }),
+        ]);
+        set({ online: true });
+        return true;
+      } catch {
+        set({ online: false });
+        return false;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    })().finally(() => {
+      pinging = null;
+    });
+    return pinging;
+  }
+
+  async function request<T>(method: string, params: unknown): Promise<T> {
+    const c = await client();
+    const session = current(c);
+    if (!topic || !session) throw new Error('OneKey is not connected (Exchange → Connect wallet → OneKey).');
+    const result = await c.request<T>({
+      topic,
+      chainId: STARKNET_MAINNET,
+      request: { method, params },
+      expiry: REQUEST_EXPIRY_S,
+    });
+    set({ online: true });
+    return result;
+  }
+
+  async function invoke(calls: StarknetCall[]): Promise<string> {
+    if (!status.starknet) throw new Error('OneKey is not connected.');
+    const params: InvokeParams = { accountAddress: status.starknet, executionRequest: { calls } };
+    const result = await request<{ transaction_hash?: string }>('starknet_requestAddInvokeTransaction', params);
+    if (!result?.transaction_hash) throw new Error('OneKey returned no transaction hash.');
+    return result.transaction_hash;
+  }
+
+  async function signTypedData(typedData: Record<string, unknown>): Promise<string[]> {
+    if (!status.starknet) throw new Error('OneKey is not connected.');
+    const params: SignTypedDataParams = { accountAddress: status.starknet, typedData };
+    const result = await request<{ signature?: string[] }>('starknet_signTypedData', params);
+    if (!Array.isArray(result?.signature)) throw new Error('OneKey returned no signature.');
+    return result.signature;
+  }
+
+  async function disconnect(): Promise<void> {
+    pairingRun += 1;
+    const c = await client();
+    const gone = topic;
+    topic = null;
+    for (const session of c.session.getAll()) {
+      if (session.topic === gone || starknetOf(session)) {
+        await c.disconnect({ topic: session.topic, reason: { code: 6000, message: 'Disconnected in CoinMan' } }).catch(() => {});
+      }
+    }
+    log('info', 'OneKey disconnected in CoinMan');
+    options.saveSummary?.(null);
+    set({
+      state: 'idle',
+      starknet: null,
+      online: null,
+      link: null,
+      code: null,
+      linkExpiresAt: null,
+      sessionExpiresAt: null,
+      error: null,
+    });
+  }
+
+  function subscribe(listener: (status: OneKeyStatus) => void): () => void {
+    listeners.add(listener);
+    listener(status);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  return {
+    restore,
+    connect,
+    cancelPairing,
+    ping,
+    request,
+    invoke,
+    signTypedData,
+    disconnect,
+    subscribe,
+    getStatus: (): OneKeyStatus => status,
+  };
+}
+
+export type OneKeyLink = ReturnType<typeof createOneKeyLink>;

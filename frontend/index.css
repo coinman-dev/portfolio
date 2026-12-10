@@ -1711,6 +1711,31 @@ body.show-cur-price .col-cur-price {
 .dashcore-summary.is-ok { color: #4caf50; }
 .dashcore-summary.is-bad { color: #e57373; }
 
+/* --- ONEKEY MODAL (onekey.js) --- */
+.onekey-steps-list {
+    margin: 0 0 12px;
+    padding-left: 20px;
+    color: var(--color-text-dim);
+}
+.onekey-steps-list li + li {
+    margin-top: 6px;
+}
+.onekey-code {
+    font: bold 15px/1 Consolas, "SF Mono", monospace;
+    letter-spacing: 0.06em;
+    color: var(--color-text);
+}
+.onekey-modal .dashcore-checks li {
+    grid-template-columns: 18px 170px 1fr;
+}
+.onekey-modal a {
+    color: var(--color-accent-link);
+    text-decoration: none;
+}
+.onekey-modal a:hover {
+    text-decoration: underline;
+}
+
 /* --- PRIVACY → TOR NETWORK (privacy.js) --- */
 .privacy-modal {
     width: 680px;

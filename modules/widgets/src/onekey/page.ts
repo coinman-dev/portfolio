@@ -1,0 +1,339 @@
+import type SignClient from '@walletconnect/sign-client';
+import type { SessionTypes, SignClientTypes } from '@walletconnect/types';
+import {
+  STARKNET_EVENTS,
+  STARKNET_MAINNET,
+  STARKNET_MAINNET_HEX,
+  STARKNET_METHODS,
+  normalizeStarknetAddress,
+  pairingCode,
+  starknetAccountId,
+  starknetFromAccount,
+  type InvokeParams,
+  type SignTypedDataParams,
+} from './protocol';
+
+/**
+ * The page's side of the OneKey link (protocol.ts): the wallet end of the
+ * WalletConnect session. It signs nothing itself; every request goes to
+ * OneKey's Starknet provider, and OneKey shows its own confirmation.
+ * The client, the provider and the screen come from outside, so the same
+ * code runs on the page (onekeyPage/main.ts) and in tests.
+ */
+
+/** OneKey's Starknet provider (Starknet Wallet API: `request({ type, params })`). */
+export interface StarknetProvider {
+  request(call: { type: string; params?: unknown }): Promise<any>;
+  on?(event: string, listener: (...args: any[]) => void): unknown;
+}
+
+export interface ConnectionAsk {
+  name: string;
+  url: string;
+  code: string;
+}
+
+export interface PageScreen {
+  /** The user decides on the page whether this pairing is theirs. */
+  confirm(ask: ConnectionAsk): Promise<boolean>;
+  log(text: string, bad?: boolean): void;
+  /** Something changed: sessions, account or OneKey's state. */
+  changed(): void;
+}
+
+export interface RelayWalletOptions {
+  client: SignClient;
+  starknet: () => StarknetProvider | null;
+  screen: PageScreen;
+}
+
+const USER_REJECTED = { code: 5000, message: 'User rejected.' };
+const UNSUPPORTED_CHAINS = { code: 5100, message: 'Only Starknet mainnet is offered here.' };
+/** Renew a session once less than this is left of its 7 days. */
+const RENEW_BEFORE_MS = 6 * 24 * 3600_000;
+
+function errorText(err: unknown): string {
+  if (!err) return 'OneKey refused the request';
+  if (typeof err === 'string') return err;
+  const e = err as any;
+  const text = e.message || e.data?.message || '';
+  if (text) return String(text).slice(0, 300);
+  try {
+    return JSON.stringify(err).slice(0, 300);
+  } catch {
+    return String(err).slice(0, 300);
+  }
+}
+
+function errorCode(err: unknown): number {
+  const code = Number((err as any)?.code);
+  return Number.isInteger(code) && code !== 0 ? code : 5000;
+}
+
+function short(address: string): string {
+  return address.length > 14 ? `${address.slice(0, 8)}…${address.slice(-4)}` : address;
+}
+
+function starknetOf(session: SessionTypes.Struct): string {
+  for (const account of session.namespaces?.starknet?.accounts ?? []) {
+    const address = starknetFromAccount(account);
+    if (address) return address;
+  }
+  return '';
+}
+
+function asksForStarknet(params: SignClientTypes.EventArguments['session_proposal']['params']): boolean {
+  const all = { ...(params.optionalNamespaces ?? {}), ...(params.requiredNamespaces ?? {}) };
+  const other = Object.keys(params.requiredNamespaces ?? {}).filter((ns) => ns !== 'starknet');
+  const chains = all.starknet?.chains ?? [];
+  return other.length === 0 && chains.includes(STARKNET_MAINNET);
+}
+
+export function startRelayWallet({ client, starknet, screen }: RelayWalletOptions) {
+  let oneKeyAccount = '';
+  let oneKeyChain = '';
+
+  function provider(): StarknetProvider {
+    const p = starknet();
+    if (!p) throw new Error('OneKey does not offer Starknet here. Open this page in the browser inside the OneKey app.');
+    return p;
+  }
+
+  /** The account OneKey gives this page now; `ask` lets OneKey show its connect window. */
+  async function oneKeyStarknet(ask: boolean): Promise<string> {
+    const p = provider();
+    const accounts = await p.request({
+      type: 'wallet_requestAccounts',
+      params: ask ? {} : { silent_mode: true },
+    });
+    const address = normalizeStarknetAddress(Array.isArray(accounts) ? accounts[0] : '');
+    let chain = '';
+    if (address) {
+      chain = String(await p.request({ type: 'wallet_requestChainId' }).catch(() => '')).toLowerCase();
+    }
+    oneKeyAccount = address;
+    oneKeyChain = chain;
+    screen.changed();
+    return address;
+  }
+
+  function onMainnet(): boolean {
+    return !oneKeyChain || oneKeyChain === STARKNET_MAINNET_HEX;
+  }
+
+  function sessions(): SessionTypes.Struct[] {
+    return client.session.getAll().filter((s) => starknetOf(s));
+  }
+
+  /** Tells CoinMan about another account chosen in OneKey. */
+  async function follow(address: string): Promise<void> {
+    for (const session of sessions()) {
+      if (!address || starknetOf(session) === address) continue;
+      const namespaces: SessionTypes.Namespaces = {
+        starknet: { ...session.namespaces.starknet, accounts: [starknetAccountId(address)] },
+      };
+      try {
+        const { acknowledged } = await client.update({ topic: session.topic, namespaces });
+        await acknowledged();
+        await client.emit({
+          topic: session.topic,
+          chainId: STARKNET_MAINNET,
+          event: { name: 'accountsChanged', data: [address] },
+        });
+        screen.log(`Told CoinMan about the account ${short(address)}`);
+      } catch (err) {
+        screen.log(`Could not tell CoinMan about the new account: ${errorText(err)}`, true);
+      }
+    }
+    screen.changed();
+  }
+
+  async function renew(): Promise<void> {
+    for (const session of sessions()) {
+      if (session.expiry * 1000 - Date.now() > RENEW_BEFORE_MS) continue;
+      try {
+        const { acknowledged } = await client.extend({ topic: session.topic });
+        await acknowledged();
+      } catch {
+        // CoinMan is not running: the next visit renews it.
+      }
+    }
+    screen.changed();
+  }
+
+  async function onProposal({ id, params }: SignClientTypes.EventArguments['session_proposal']): Promise<void> {
+    const name = params.proposer?.metadata?.name || 'Unknown app';
+    if (!asksForStarknet(params)) {
+      screen.log(`${name} asked for networks this page does not offer`, true);
+      await client.reject({ id, reason: UNSUPPORTED_CHAINS }).catch(() => {});
+      return;
+    }
+    const ask: ConnectionAsk = {
+      name,
+      url: params.proposer?.metadata?.url || '',
+      code: pairingCode(params.pairingTopic),
+    };
+    if (!(await screen.confirm(ask))) {
+      screen.log(`Connection to ${name} rejected`);
+      await client.reject({ id, reason: USER_REJECTED }).catch(() => {});
+      return;
+    }
+    try {
+      const address = await oneKeyStarknet(true);
+      if (!address) throw new Error('OneKey gave no Starknet account.');
+      if (!onMainnet()) throw new Error('OneKey is on a Starknet test network. Switch the account to Starknet mainnet.');
+      const { acknowledged } = await client.approve({
+        id,
+        namespaces: {
+          starknet: {
+            chains: [STARKNET_MAINNET],
+            accounts: [starknetAccountId(address)],
+            methods: STARKNET_METHODS,
+            events: STARKNET_EVENTS,
+          },
+        },
+      });
+      await acknowledged();
+      screen.log(`Connected to ${name} with ${short(address)}`);
+    } catch (err) {
+      screen.log(`Not connected: ${errorText(err)}`, true);
+      await client.reject({ id, reason: { code: errorCode(err), message: errorText(err) } }).catch(() => {});
+    }
+    screen.changed();
+  }
+
+  async function answer(topic: string, id: number, result: unknown): Promise<void> {
+    await client.respond({ topic, response: { id, jsonrpc: '2.0', result } });
+  }
+
+  async function fail(topic: string, id: number, code: number, text: string): Promise<void> {
+    await client.respond({ topic, response: { id, jsonrpc: '2.0', error: { code, message: text } } });
+  }
+
+  async function onRequest({ id, topic, params }: SignClientTypes.EventArguments['session_request']): Promise<void> {
+    const { method } = params.request;
+    const args = params.request.params as any;
+    let session: SessionTypes.Struct;
+    try {
+      session = client.session.get(topic);
+    } catch {
+      return;
+    }
+    const account = starknetOf(session);
+    screen.log(`CoinMan asks: ${method}`);
+    try {
+      if (params.chainId !== STARKNET_MAINNET) throw Object.assign(new Error('Only Starknet mainnet'), { code: 5100 });
+      const now = await oneKeyStarknet(false);
+      if (!now) throw Object.assign(new Error('OneKey no longer connects this page. Press Connect on the page.'), { code: 4100 });
+      if (now !== account) {
+        throw Object.assign(new Error(`OneKey is on another Starknet account (${short(now)}), not ${short(account)}.`), { code: 4100 });
+      }
+      if (!onMainnet()) throw Object.assign(new Error('OneKey is on a Starknet test network.'), { code: 4901 });
+      let result: unknown;
+      switch (method) {
+        case 'starknet_requestAddInvokeTransaction': {
+          const p = args as InvokeParams;
+          const calls = p?.executionRequest?.calls;
+          if (!Array.isArray(calls) || !calls.length) throw Object.assign(new Error('No calls given'), { code: -32602 });
+          if (p.accountAddress && normalizeStarknetAddress(p.accountAddress) !== account) {
+            throw Object.assign(new Error('The request is for another account'), { code: 4100 });
+          }
+          const sent = await provider().request({
+            type: 'wallet_addInvokeTransaction',
+            params: {
+              calls: calls.map((c) => ({
+                contract_address: c.contractAddress,
+                entry_point: c.entrypoint,
+                calldata: c.calldata ?? [],
+              })),
+            },
+          });
+          result = { transaction_hash: sent?.transaction_hash };
+          screen.log(`Sent: ${String(sent?.transaction_hash ?? '').slice(0, 14)}…`);
+          break;
+        }
+        case 'starknet_signTypedData': {
+          const p = args as SignTypedDataParams;
+          if (!p?.typedData || typeof p.typedData !== 'object') throw Object.assign(new Error('No typed data given'), { code: -32602 });
+          const signature = await provider().request({ type: 'wallet_signTypedData', params: p.typedData });
+          result = { signature: Array.isArray(signature) ? signature.map(String) : [] };
+          screen.log('Signed');
+          break;
+        }
+        default:
+          throw Object.assign(new Error(`${method} is not offered here`), { code: 4200 });
+      }
+      await answer(topic, id, result);
+    } catch (err) {
+      screen.log(`${method}: ${errorText(err)}`, true);
+      await fail(topic, id, errorCode(err), errorText(err)).catch(() => {});
+    }
+  }
+
+  client.on('session_proposal', (event) => void onProposal(event));
+  client.on('session_request', (event) => void onRequest(event));
+  client.on('session_delete', () => {
+    screen.log('CoinMan ended the connection');
+    screen.changed();
+  });
+  client.on('session_expire', () => screen.changed());
+
+  const p = starknet();
+  p?.on?.('accountsChanged', (accounts: unknown) => {
+    const address = normalizeStarknetAddress(Array.isArray(accounts) ? String(accounts[0] ?? '') : '');
+    oneKeyAccount = address;
+    screen.changed();
+    if (address) void follow(address);
+  });
+
+  /** On every visit: the account OneKey gives now, and sessions renewed. */
+  async function refresh(): Promise<void> {
+    try {
+      const address = await oneKeyStarknet(false);
+      if (address) await follow(address);
+    } catch (err) {
+      screen.log(errorText(err), true);
+    }
+    await renew();
+  }
+
+  async function pair(uri: string): Promise<void> {
+    try {
+      await client.pair({ uri });
+      screen.log('Waiting for CoinMan…');
+    } catch (err) {
+      screen.log(`This link cannot be used: ${errorText(err)}. Make a new one in CoinMan.`, true);
+    }
+  }
+
+  async function disconnect(topic: string): Promise<void> {
+    await client.disconnect({ topic, reason: { code: 6000, message: 'Disconnected on the OneKey page' } }).catch(() => {});
+    screen.log('Disconnected');
+    screen.changed();
+  }
+
+  /** Re-asks OneKey for the account (its connect window), e.g. after the permission was removed there. */
+  async function reconnectOneKey(): Promise<void> {
+    try {
+      const address = await oneKeyStarknet(true);
+      if (address) await follow(address);
+    } catch (err) {
+      screen.log(errorText(err), true);
+    }
+  }
+
+  return {
+    refresh,
+    pair,
+    disconnect,
+    reconnectOneKey,
+    sessions: () =>
+      sessions().map((s) => ({
+        topic: s.topic,
+        name: s.peer?.metadata?.name || 'CoinMan',
+        account: starknetOf(s),
+        expiresAt: s.expiry * 1000,
+      })),
+    oneKey: () => ({ available: !!starknet(), account: oneKeyAccount, mainnet: onMainnet() }),
+  };
+}

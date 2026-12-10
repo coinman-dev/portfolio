@@ -9,6 +9,7 @@ import { YearnApp } from './earn/YearnApp';
 import { EarnMountOptions, EarnInstance } from './earn/types';
 import { ExchangeMountOptions, ExchangeInstance } from './types';
 import * as wallet from './wallet/wallet';
+import { CoinmanOneKey } from './wallet/onekey';
 import './styles.css';
 
 export function mountLiFi(options: ExchangeMountOptions): ExchangeInstance {
@@ -97,6 +98,7 @@ declare global {
       mount: typeof mountYearn;
     };
     CoinmanWallet?: typeof CoinmanWallet;
+    CoinmanOneKey?: typeof CoinmanOneKey;
   }
 }
 
@@ -128,4 +130,7 @@ if (typeof window !== 'undefined') {
     mount: mountYearn,
   };
   window.CoinmanWallet = CoinmanWallet;
+  window.CoinmanOneKey = CoinmanOneKey;
+  // onekey.js follows the OneKey link from now on (the bundle loads late).
+  window.dispatchEvent(new CustomEvent('coinman-onekey-ready'));
 }

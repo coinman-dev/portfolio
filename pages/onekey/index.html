@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CoinMan ↔ OneKey</title>
+<style>
+	:root { color-scheme: dark; }
+	* { box-sizing: border-box; }
+	body {
+		margin: 0;
+		padding: 32px 20px;
+		background: #14161a;
+		color: #d8dce3;
+		font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+	}
+	main { max-width: 640px; margin: 0 auto; }
+	h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; color: #fff; }
+	.lead { margin: 0 0 24px; color: #8b93a1; }
+	.card {
+		margin-bottom: 16px;
+		padding: 16px 18px;
+		border: 1px solid #2a2f38;
+		border-radius: 10px;
+		background: #1b1e24;
+	}
+	.card h2 {
+		margin: 0 0 10px;
+		font-size: 13px;
+		font-weight: 600;
+		letter-spacing: .06em;
+		text-transform: uppercase;
+		color: #8b93a1;
+	}
+	.row { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+	.row + .row { margin-top: 6px; }
+	.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #5b6472; }
+	.dot.is-ok { background: #4caf50; }
+	.dot.is-bad { background: #e57373; }
+	.dot.is-wait { background: #f5a623; }
+	.name { flex: none; width: 92px; color: #fff; }
+	.value { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+	button {
+		flex: none;
+		padding: 6px 14px;
+		border: 1px solid #f5a623;
+		border-radius: 6px;
+		background: transparent;
+		color: #f5a623;
+		font: inherit;
+		cursor: pointer;
+	}
+	button:hover { background: #f5a623; color: #14161a; }
+	button.is-quiet { border-color: #5b6472; color: #8b93a1; }
+	button.is-quiet:hover { background: #5b6472; color: #fff; }
+	[hidden] { display: none !important; }
+	.ask { border-color: #f5a623; }
+	.ask p { margin: 0 0 10px; }
+	.code { font: 600 26px/1.2 Consolas, "SF Mono", monospace; letter-spacing: .08em; color: #fff; }
+	.buttons { display: flex; gap: 10px; margin-top: 12px; }
+	.muted { color: #8b93a1; font-size: 13px; }
+	ul { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+	#sessions li { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 4px 0; }
+	#sessions button { padding: 2px 10px; font-size: 13px; }
+	#log { color: #8b93a1; }
+	#log:empty::before { content: "Nothing yet."; }
+	#log li + li { margin-top: 2px; }
+	#log li.is-bad { color: #e57373; }
+	footer { margin-top: 20px; color: #6b7381; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+	<h1>CoinMan ↔ OneKey</h1>
+	<p class="lead">This page passes CoinMan's requests to OneKey. Keep the tab open while you use CoinMan.</p>
+
+	<section class="card ask" id="ask" hidden>
+		<h2>Connection request</h2>
+		<p><strong id="ask-name"></strong> <span class="muted" id="ask-url"></span> asks to connect.</p>
+		<p class="muted">Connect only if CoinMan shows the same code:</p>
+		<div class="code" id="ask-code"></div>
+		<div class="buttons">
+			<button id="ask-yes">Connect</button>
+			<button class="is-quiet" id="ask-no">Reject</button>
+		</div>
+	</section>
+
+	<section class="card">
+		<h2>Link</h2>
+		<div class="row"><span class="dot" id="onekey-dot"></span><span class="name">OneKey</span><span class="value" id="onekey-text">looking for the wallet…</span></div>
+		<div class="row">
+			<span class="dot" id="starknet-dot"></span><span class="name">Starknet</span><span class="value" id="starknet-text">—</span>
+			<button id="reconnect" hidden>Connect OneKey</button>
+		</div>
+		<div class="row"><span class="dot" id="coinman-dot"></span><span class="name">CoinMan</span><span class="value" id="coinman-text">—</span></div>
+		<ul id="sessions"></ul>
+	</section>
+
+	<section class="card">
+		<h2>Requests from CoinMan</h2>
+		<ul id="log"></ul>
+	</section>
+
+	<footer>
+		OneKey shows every connection and every transaction for your confirmation; this page never sees your keys.
+		CoinMan and this page talk through the WalletConnect relay, end-to-end encrypted.
+	</footer>
+</main>
+<script src="onekey.js"></script>
+</body>
+</html>

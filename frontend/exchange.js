@@ -603,6 +603,7 @@ var AppExchange = (function () {
         openJumper: openJumper,
         openCowSwap: openCowSwap,
         setBestRatePair: setBestRatePair,
+        ensureBundleLoaded: ensureBundleLoaded,
     };
 })();
 
