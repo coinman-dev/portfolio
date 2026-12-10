@@ -52,6 +52,8 @@ const EXTRA_COINS: ExtraCoin[] = [
   extraCoin(XRP_CHAIN_ID, 'xrp', 'XRP Ledger', 'XRP', `${CG_IMAGES}/44/standard/xrp-symbol-white-128.png`, 'https://xrpscan.com', 'ripple', 'XRPL', 6),
 ];
 const extraOf = (chainId: number) => EXTRA_COINS.find((coin) => coin.chain.id === chainId);
+/** Dash, Litecoin, Dogecoin, Bitcoin Cash, XRP: networks LI.FI does not list. */
+export const extraChain = (chainId: number): BrChain | undefined => extraOf(chainId)?.chain;
 
 /**
  * Starknet, also missing from LI.FI. Its fee coin STRK is a token contract like
@@ -75,10 +77,60 @@ export const STARKNET_CHAIN: BrChain = {
 export const starknetAddress = (address: string) =>
   `0x${address.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
 
-export const isExtraChain = (chainId: number) => Boolean(extraOf(chainId)) || chainId === STARKNET_CHAIN_ID;
+/**
+ * TON, missing from LI.FI as well. Its coin was renamed Gram (GRAM) in 2026;
+ * wallets and OneKey still say TON, so the app does too. Relay, NEAR Intents
+ * and Layerswap quote it; prices come from DefiLlama.
+ */
+export const TON_CHAIN_ID = 30000000000007;
+export const TON_CHAIN: BrChain = {
+  id: TON_CHAIN_ID,
+  key: 'ton',
+  name: 'TON',
+  type: 'TON',
+  logo: `${CG_IMAGES}/17980/standard/ton_symbol.png`,
+  nativeSymbol: 'TON',
+  nativeAddress: 'ton',
+  explorer: 'https://tonviewer.com',
+};
+
+function tonCrc16(bytes: number[]): number {
+  let crc = 0;
+  for (const b of bytes) {
+    crc ^= b << 8;
+    for (let i = 0; i < 8; i++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  }
+  return crc;
+}
+
+/**
+ * A TON address as its account, `0:<hex>`: the same account is written
+ * EQ… (bounceable), UQ… (non-bounceable) or raw. Null when it is not a
+ * valid address (the user-friendly forms carry a checksum, which catches typos).
+ */
+export function tonAccount(address: string): string | null {
+  const value = String(address ?? '').trim();
+  const raw = /^(-?\d+):([0-9a-fA-F]{64})$/.exec(value);
+  if (raw) return `${Number(raw[1])}:${raw[2].toLowerCase()}`;
+  if (!/^[A-Za-z0-9_\-+/]{48}$/.test(value)) return null;
+  let bin: string;
+  try {
+    bin = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
+  } catch {
+    return null;
+  }
+  if (bin.length !== 36) return null;
+  const bytes = Array.from(bin, (c) => c.charCodeAt(0));
+  if (tonCrc16(bytes.slice(0, 34)) !== (bytes[34] << 8) + bytes[35]) return null;
+  const workchain = bytes[1] === 0xff ? -1 : bytes[1];
+  return `${workchain}:${bytes.slice(2, 34).map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+export const isExtraChain = (chainId: number) =>
+  Boolean(extraOf(chainId)) || chainId === STARKNET_CHAIN_ID || chainId === TON_CHAIN_ID;
 
 /** Shown first, in this order; the rest follow by name. */
-const POPULAR = [1, 42161, 8453, 56, 10, 137, 43114, 728126428, 1151111081099710, 20000000000001, DASH_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID];
+const POPULAR = [1, 42161, 8453, 56, 10, 137, 43114, 728126428, 1151111081099710, 20000000000001, DASH_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID, TON_CHAIN_ID];
 
 let chainsCache: { at: number; promise: Promise<BrChain[]> } | null = null;
 /** The last list LI.FI returned (or the one saved by a previous run): used while LI.FI is down. */
@@ -138,6 +190,7 @@ export function fetchChains(): Promise<BrChain[]> {
         }));
       for (const coin of EXTRA_COINS) if (!chains.some((c) => c.id === coin.chain.id)) chains.push(coin.chain);
       if (!chains.some((c) => c.id === STARKNET_CHAIN_ID)) chains.push(STARKNET_CHAIN);
+      if (!chains.some((c) => c.id === TON_CHAIN_ID)) chains.push(TON_CHAIN);
       const rank = (id: number) => {
         const i = POPULAR.indexOf(id);
         return i === -1 ? POPULAR.length : i;
@@ -362,11 +415,41 @@ async function starknetTokens(): Promise<BrToken[]> {
   return sortTokens(tokens, STARKNET_CHAIN);
 }
 
+/** The TON coins the services here bridge (USDT is the jetton NEAR Intents, Relay and Layerswap list). */
+const TON_TOKENS: Array<[symbol: string, name: string, address: string, decimals: number, coingeckoId: string, logo: string]> = [
+  ['TON', 'Toncoin (now Gram)', 'ton', 9, 'the-open-network', `${CG_IMAGES}/17980/standard/ton_symbol.png`],
+  ['USDT', 'Tether USD', 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs', 6, 'tether', `${CG_IMAGES}/325/standard/Tether.png`],
+];
+
+async function tonTokens(): Promise<BrToken[]> {
+  const prices = new Map<string, number>();
+  try {
+    const ids = TON_TOKENS.map(([, , , , id]) => `coingecko:${id}`).join(',');
+    const res = await fetch(`https://coins.llama.fi/prices/current/${ids}`, { signal: AbortSignal.timeout(10_000) });
+    for (const [id, coin] of Object.entries<any>((await res.json())?.coins ?? {})) {
+      if (Number(coin?.price) > 0) prices.set(id.slice('coingecko:'.length), Number(coin.price));
+    }
+  } catch (err) {
+    console.warn('[BestRate] TON prices unavailable:', err);
+  }
+  return TON_TOKENS.map(([symbol, name, address, decimals, id, logo]) => ({
+    chainId: TON_CHAIN_ID,
+    address,
+    symbol,
+    name,
+    decimals,
+    logo,
+    priceUSD: prices.get(id) ?? 0,
+    status: 'verified' as const,
+    coinKey: symbol,
+  }));
+}
+
 export function fetchTokens(chainId: number): Promise<BrToken[]> {
   const hit = tokensCache.get(chainId);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.promise;
   const extra = extraOf(chainId);
-  const promise = chainId === STARKNET_CHAIN_ID ? starknetTokens() : extra ? extraTokens(extra) : Promise.all([
+  const promise = chainId === STARKNET_CHAIN_ID ? starknetTokens() : chainId === TON_CHAIN_ID ? tonTokens() : extra ? extraTokens(extra) : Promise.all([
     fetch(`${LIFI_API}/tokens?chains=${chainId}`).then((res) => {
       if (!res.ok) throw new Error(`tokens: ${res.status}`);
       return res.json();
@@ -390,6 +473,10 @@ export async function fetchToken(chainId: number, address: string): Promise<BrTo
     if (!/^0x[0-9a-fA-F]{1,64}$/.test(address.trim())) return null;
     const wanted = starknetAddress(address);
     return (await fetchTokens(chainId)).find((t) => t.address === wanted) ?? null;
+  }
+  if (chainId === TON_CHAIN_ID) {
+    const wanted = tonAccount(address);
+    return (await fetchTokens(chainId)).find((t) => !!wanted && tonAccount(t.address) === wanted) ?? null;
   }
   if (extraOf(chainId)) {
     return (await fetchTokens(chainId)).find((t) => t.address === address.trim().toLowerCase()) ?? null;

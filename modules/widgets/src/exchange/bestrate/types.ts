@@ -1,5 +1,5 @@
-/** LI.FI's chain families (plus the XRP Ledger and Starknet, which LI.FI lacks); every other service is mapped onto these ids. */
-export type ChainType = 'EVM' | 'SVM' | 'UTXO' | 'MVM' | 'TVM' | 'XRPL' | 'STARKNET';
+/** LI.FI's chain families (plus the XRP Ledger, Starknet and TON, which LI.FI lacks); every other service is mapped onto these ids. */
+export type ChainType = 'EVM' | 'SVM' | 'UTXO' | 'MVM' | 'TVM' | 'XRPL' | 'STARKNET' | 'TON';
 
 export interface BrChain {
   /** LI.FI chain id — the one id the whole comparison uses. */
@@ -46,7 +46,7 @@ export interface QuoteRequest {
   nearApiKey?: string;
 }
 
-export type ProviderId = 'lifi' | 'jumper' | 'socket' | 'relay' | 'kyberswap' | 'cow' | 'debridge' | 'near' | 'maya' | 'thorchain' | 'across' | 'velora' | 'sushi' | 'jupiter' | 'cetus' | 'mayan' | 'layerswap' | 'rhino' | 'avnu';
+export type ProviderId = 'lifi' | 'jumper' | 'socket' | 'relay' | 'kyberswap' | 'cow' | 'debridge' | 'near' | 'maya' | 'thorchain' | 'across' | 'velora' | 'sushi' | 'jupiter' | 'cetus' | 'mayan' | 'layerswap' | 'rhino' | 'avnu' | 'fibrous' | 'ekubo';
 
 /** 3 — long-running, heavily used; 2 — established but newer or thinner; 1 — unknown. */
 export type Reliability = 1 | 2 | 3;

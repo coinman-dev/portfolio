@@ -1,7 +1,7 @@
 import { NoRoute, Provider, QuoteRequest } from '../types';
-import { getJson, isNativeToken, receiverOf, senderOf } from './common';
+import { getJson, isNativeToken, receiverOf, sameAddress, senderOf } from './common';
 import { tr } from '../i18n';
-import { BCH_CHAIN_ID, DASH_CHAIN_ID, DOGE_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID, XRP_CHAIN_ID, isStable, starknetAddress } from '../catalog';
+import { BCH_CHAIN_ID, DASH_CHAIN_ID, DOGE_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID, TON_CHAIN_ID, XRP_CHAIN_ID, isStable } from '../catalog';
 
 /**
  * NEAR Intents' 1Click API: solvers compete to fill; funds go to a one-time
@@ -38,6 +38,7 @@ const BLOCKCHAINS: Record<number, string> = {
   [XRP_CHAIN_ID]: 'xrp',
   9270000000000000: 'sui',
   [STARKNET_CHAIN_ID]: 'starknet',
+  [TON_CHAIN_ID]: 'ton',
 };
 
 /**
@@ -67,13 +68,14 @@ async function assetOf(req: QuoteRequest, side: 'from' | 'to'): Promise<string> 
   if (!code) throw new NoRoute(tr('{chain} is not supported', { chain: chain.name }));
   const list = await oneClickTokens();
   const native = isNativeToken(chain, token);
-  // Starknet addresses are written with and without leading zeros.
+  // Starknet addresses are written with and without leading zeros, TON ones in several forms.
   const same = (a: string, b: string) =>
-    chain.type === 'STARKNET' ? starknetAddress(a) === starknetAddress(b) : a.toLowerCase() === b.toLowerCase();
+    chain.type === 'STARKNET' || chain.type === 'TON' ? sameAddress(chain, a, b) : a.toLowerCase() === b.toLowerCase();
   const match = list.find((t) =>
     t.blockchain === code &&
     (native
-      ? !t.contractAddress && t.symbol === chain.nativeSymbol
+      ? // 1Click lists TON's coin under its new name, Gram.
+        !t.contractAddress && (t.symbol === chain.nativeSymbol || chain.type === 'TON')
       : !!t.contractAddress && same(t.contractAddress, token.address))
   );
   if (!match) throw new NoRoute(tr('{symbol} on {chain} is not supported', { symbol: token.symbol, chain: chain.name }));

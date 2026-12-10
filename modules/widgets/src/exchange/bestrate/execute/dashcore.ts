@@ -19,7 +19,7 @@ const invoke = (cmd: string, args: Record<string, unknown>): Promise<any> => {
   return tauri.core.invoke(cmd, args);
 };
 
-const rpc = (method: string, params: unknown[], wallet?: string): Promise<any> =>
+export const rpc = (method: string, params: unknown[], wallet?: string): Promise<any> =>
   invoke('dash_core_rpc', { method, params, wallet: wallet ?? null }).catch((err) => {
     throw new Error(typeof err === 'string' ? err : err?.message ?? String(err));
   });

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { listWallets, selectWallet, subscribeWalletStatus, WalletInfo } from '../../wallet/wallet';
 import { oneKeyLink } from '../../wallet/onekey';
+import { dashWallets, DashState } from '../../wallet/dash';
+import { SAVED_NETWORKS, savedAddresses, savedNetworkOf, SavedState } from './saved';
 import type { AccountNetwork, OneKeyStatus } from '../../onekey/coinman';
 import { ONEKEY_NETWORKS } from '../../onekey/protocol';
 import { shortAddress } from './format';
@@ -9,7 +11,7 @@ import { useT } from './i18n';
 /** What the wallet button shows: the address the pair works with. */
 export interface ShownWallet {
   address: string;
-  /** Set for a OneKey network address (Starknet, Solana…); absent for the EVM wallet. */
+  /** The network the address is for: Ethereum, Starknet, Solana, Litecoin… */
   network?: string;
   viewOnly?: boolean;
 }
@@ -19,7 +21,18 @@ interface Props {
   oneKey: OneKeyStatus;
   /** OneKey networks of the chosen pair, marked in the list. */
   pairNetworks: AccountNetwork[];
+  /** Exchange → Wallets → Dash Core. */
+  dash: DashState;
+  /** The pair has DASH on one side. */
+  pairDash: boolean;
+  /** My addresses: Litecoin, Dogecoin, Bitcoin Cash, XRP. */
+  saved: SavedState;
+  /** Networks of the chosen pair that My addresses covers (address keys). */
+  pairSaved: string[];
 }
+
+/** Dash Core addresses shown at most; the ones with coins come first. */
+const DASH_ROWS = 25;
 
 export const accountNetworkName = (network: AccountNetwork) =>
   network === 'starknet' ? 'Starknet' : ONEKEY_NETWORKS.find((n) => n.id === network)?.name ?? network;
@@ -32,13 +45,18 @@ const symbolOf = (network: AccountNetwork) =>
  * wallets and the OneKey address of every network. A click on a wallet makes
  * it the active one; a click on a OneKey network uses its address (or stops).
  */
-export function WalletMenu({ shown, oneKey, pairNetworks }: Props) {
+export function WalletMenu({ shown, oneKey, pairNetworks, dash, pairDash, saved, pairSaved }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [wallets, setWallets] = useState<WalletInfo[]>(() => listWallets());
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const [adding, setAdding] = useState(false);
+  const [formKey, setFormKey] = useState('ltc');
+  const [formAddress, setFormAddress] = useState('');
+  const [formLabel, setFormLabel] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => subscribeWalletStatus(() => setWallets(listWallets())), []);
 
@@ -46,7 +64,9 @@ export function WalletMenu({ shown, oneKey, pairNetworks }: Props) {
     if (!open) return;
     setWallets(listWallets());
     setError(null);
+    setAdding(false);
     if (oneKey.state === 'connected') void oneKeyLink.refreshNetworks().catch(() => undefined);
+    if (dash.configured) void dashWallets.refresh().catch(() => undefined);
     const outside = (e: MouseEvent) => {
       if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
     };
@@ -92,6 +112,25 @@ export function WalletMenu({ shown, oneKey, pairNetworks }: Props) {
       .finally(() => setBusy(null));
   };
 
+  const openForm = () => {
+    setFormKey(pairSaved[0] ?? 'ltc');
+    setFormAddress('');
+    setFormLabel('');
+    setFormError(null);
+    setAdding(true);
+  };
+
+  const saveForm = () => {
+    const problem = savedAddresses.add(formKey, formAddress, formLabel);
+    if (problem) return setFormError(t(problem, { name: savedNetworkOf(formKey)?.name ?? '' }));
+    setAdding(false);
+  };
+
+  const pickSaved = (key: string, address: string, on: boolean) => savedAddresses.setUse(key, on ? null : address);
+
+  // Grouped by network, in the order of SAVED_NETWORKS.
+  const savedRows = SAVED_NETWORKS.flatMap((n) => saved.addresses.filter((a) => a.key === n.key));
+
   return (
     <div className="br-wallet-menu" ref={root}>
       <button
@@ -106,8 +145,16 @@ export function WalletMenu({ shown, oneKey, pairNetworks }: Props) {
         onClick={() => setOpen(!open)}
       >
         {shown?.network && <span className="br-wallet__net">{shown.network}</span>}
-        {shown ? shortAddress(shown.address) : t('Connect wallet')}
         {shown?.viewOnly && <span className="br-wallet__view">{t('view only')}</span>}
+        {shown ? (
+          // The whole address when it fits; otherwise cut in the middle, the end always shown.
+          <span className="br-wallet__addr">
+            <span className="br-wallet__addr-head">{shown.address.slice(0, -8)}</span>
+            <span className="br-wallet__addr-tail">{shown.address.slice(-8)}</span>
+          </span>
+        ) : (
+          t('Connect wallet')
+        )}
         <span className="br-wallet__caret">▾</span>
       </button>
 
@@ -202,6 +249,171 @@ export function WalletMenu({ shown, oneKey, pairNetworks }: Props) {
               })}
             </>
           )}
+
+          <div className="br-wallet-pop__title">
+            Dash Core <span className="br-muted">{t('DASH from your Dash-Qt wallets')}</span>
+          </div>
+          {!dash.configured ? (
+            <button
+              type="button"
+              className="br-link br-wallet-pop__more"
+              onClick={() => {
+                setOpen(false);
+                (window as any).AppDashCore?.open?.();
+              }}
+            >
+              {t('Connect Dash Core…')}
+            </button>
+          ) : (
+            <>
+              {dash.loading && !dash.addresses && <div className="br-muted br-wallet-pop__note">{t('Reading the wallets…')}</div>}
+              {dash.error && <div className="br-warn br-wallet-pop__note">{t(dash.error)}</div>}
+              {dash.pick && !(dash.addresses ?? []).some((a) => a.address === dash.pick!.address) && (
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked
+                  className={`br-wallet-row is-on${pairDash ? ' is-pair' : ''}`}
+                  title={t('Used in the app — click to enter another address instead')}
+                  onClick={() => dashWallets.setPick(null)}
+                >
+                  <span className="br-dot is-good" />
+                  <span className="br-wallet-row__name">{dash.pick.wallet || t('default wallet')}</span>
+                  <span className="br-mono br-wallet-row__addr">{shortAddress(dash.pick.address)}</span>
+                  <span className="br-wallet-row__state">✓</span>
+                </button>
+              )}
+              {(dash.addresses ?? []).slice(0, DASH_ROWS).map((a) => {
+                const on = dash.pick?.address === a.address && dash.pick?.wallet === a.wallet;
+                return (
+                  <button
+                    key={`${a.wallet}|${a.address}`}
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={on}
+                    className={`br-wallet-row${on ? ' is-on' : ''}${on && pairDash ? ' is-pair' : ''}`}
+                    title={`${a.address}${a.label ? ` — ${a.label}` : ''}`}
+                    onClick={() => dashWallets.setPick(on ? null : { wallet: a.wallet, address: a.address })}
+                  >
+                    <span className={`br-dot${on ? ' is-good' : ''}`} />
+                    <span className="br-wallet-row__name">
+                      {a.label || a.wallet || t('default wallet')}{' '}
+                      <span className="br-muted">{a.balance > 0n ? `${dashWallets.formatBalance(a.balance)} DASH` : ''}</span>
+                    </span>
+                    <span className="br-mono br-wallet-row__addr">{shortAddress(a.address)}</span>
+                    <span className="br-wallet-row__state">{on ? '✓' : ''}</span>
+                  </button>
+                );
+              })}
+              {(dash.addresses?.length ?? 0) > DASH_ROWS && (
+                <div className="br-muted br-wallet-pop__note">
+                  {t('{count} more addresses (fewer coins) are not listed.', { count: dash.addresses!.length - DASH_ROWS })}
+                </div>
+              )}
+              {dash.addresses && !dash.addresses.length && (
+                <div className="br-muted br-wallet-pop__note">{t('No ordinary (X…) addresses in the open wallets.')}</div>
+              )}
+            </>
+          )}
+
+          <div className="br-wallet-pop__title">
+            {t('My addresses')} <span className="br-muted">{t('Litecoin, Dogecoin, Bitcoin Cash, XRP')}</span>
+          </div>
+          {!savedRows.length && !adding && (
+            <div className="br-muted br-wallet-pop__note">
+              {t('OneKey does not give these to apps: copy the address from OneKey (Receive) and save it here once.')}
+            </div>
+          )}
+          {savedRows.map((a) => {
+            const network = savedNetworkOf(a.key)!;
+            const on = saved.use[a.key] === a.address;
+            return (
+              <div key={`${a.key}|${a.address}`} className="br-saved-row">
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={on}
+                  className={`br-wallet-row${on ? ' is-on' : ''}${pairSaved.includes(a.key) ? ' is-pair' : ''}`}
+                  title={on ? t('Used in the app — click to enter another address instead') : t('Click to use this address in the app')}
+                  onClick={() => pickSaved(a.key, a.address, on)}
+                >
+                  <span className={`br-dot${on ? ' is-good' : ''}`} />
+                  <span className="br-wallet-row__name" title={a.address}>
+                    {network.name} <span className="br-muted">{a.label || network.symbol}</span>
+                  </span>
+                  <span className="br-mono br-wallet-row__addr">{shortAddress(a.address)}</span>
+                  <span className="br-wallet-row__state">{on ? '✓' : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  className="br-saved-row__remove"
+                  title={t('Remove this address from the list')}
+                  aria-label={t('Remove this address from the list')}
+                  onClick={() => savedAddresses.remove(a.key, a.address)}
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })}
+          {adding ? (
+            <form
+              className="br-saved-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveForm();
+              }}
+            >
+              <select
+                className="br-saved-form__net"
+                value={formKey}
+                onChange={(e) => {
+                  setFormKey(e.target.value);
+                  setFormError(null);
+                }}
+              >
+                {SAVED_NETWORKS.map((n) => (
+                  <option key={n.key} value={n.key}>
+                    {n.name} ({n.symbol})
+                  </option>
+                ))}
+              </select>
+              <input
+                className="br-saved-form__input br-mono"
+                placeholder={t('Your {name} address', { name: savedNetworkOf(formKey)?.name ?? '' })}
+                spellCheck={false}
+                autoComplete="off"
+                autoFocus
+                value={formAddress}
+                onChange={(e) => {
+                  setFormAddress(e.target.value);
+                  setFormError(null);
+                }}
+              />
+              <input
+                className="br-saved-form__input"
+                placeholder={t('Name (optional), e.g. OneKey')}
+                autoComplete="off"
+                value={formLabel}
+                maxLength={40}
+                onChange={(e) => setFormLabel(e.target.value)}
+              />
+              {formError && <div className="br-warn br-saved-form__error">{formError}</div>}
+              <div className="br-saved-form__buttons">
+                <button type="submit" className="br-btn br-btn--ghost" disabled={!formAddress.trim()}>
+                  {t('Save and use')}
+                </button>
+                <button type="button" className="br-link" onClick={() => setAdding(false)}>
+                  {t('Cancel')}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button type="button" className="br-link br-wallet-pop__more" onClick={openForm}>
+              {t('Add an address…')}
+            </button>
+          )}
+
           {error && <div className="br-warn br-wallet-pop__note">{error}</div>}
         </div>
       )}

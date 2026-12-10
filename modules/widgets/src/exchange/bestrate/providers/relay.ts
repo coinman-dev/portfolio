@@ -1,5 +1,6 @@
 import { FeeLine, NoRoute, Provider, QuoteRequest } from '../types';
 import { getJson, isNativeToken, receiverOf, senderOf, refuseStarknet } from './common';
+import { TON_CHAIN_ID } from '../catalog';
 
 const RELAY_API = 'https://api.relay.link';
 
@@ -7,11 +8,14 @@ const RELAY_API = 'https://api.relay.link';
 const CHAIN_IDS: Record<number, number> = {
   1151111081099710: 792703809, // Solana
   20000000000001: 8253038, // Bitcoin
+  [TON_CHAIN_ID]: 224235520,
 };
 
 /** Relay's own way of writing a native coin, where it differs from LI.FI's. */
 const NATIVE: Record<number, string> = {
   20000000000001: 'bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmql8k8',
+  // TON's coin (now called Gram) as the zero account.
+  [TON_CHAIN_ID]: 'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c',
 };
 
 const chainId = (id: number) => CHAIN_IDS[id] ?? id;
@@ -57,7 +61,8 @@ export const relayProvider: Provider = {
   id: 'relay',
   name: 'Relay',
   async quote(req, signal) {
-    refuseStarknet(req);
+    // Relay knows TON, not Starknet.
+    refuseStarknet(req, ['STARKNET']);
     const body = await getJson(`${RELAY_API}/quote`, {
       method: 'POST',
       signal,

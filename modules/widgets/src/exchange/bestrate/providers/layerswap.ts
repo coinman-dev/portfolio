@@ -1,12 +1,12 @@
 import { BrChain, BrToken, NoRoute, Provider, QuoteRequest } from '../types';
 import { tr } from '../i18n';
-import { STARKNET_CHAIN_ID } from '../catalog';
-import { baseUnits, getJson, humanAmount, isNativeToken, sameAddress, sameChain, touchesStarknet } from './common';
+import { STARKNET_CHAIN_ID, TON_CHAIN_ID } from '../catalog';
+import { baseUnits, getJson, humanAmount, isNativeToken, sameAddress, sameChain, touchesStarknet, touchesTon } from './common';
 
 /**
- * Layerswap: bridges between Starknet and the EVM chains, Solana, Tron and
- * Bitcoin from its own liquidity. The quote needs no key; the fee is part of
- * it (taken out of the amount received). Used here for Starknet routes, signed
+ * Layerswap: bridges Starknet and TON to and from the EVM chains, Solana,
+ * Tron and Bitcoin from its own liquidity. The quote needs no key; the fee is part of
+ * it (taken out of the amount received). Used here for Starknet and TON routes, signed
  * on layerswap.io (a swap by API needs a partner key).
  */
 const LAYERSWAP_API = 'https://api.layerswap.io/api/v2';
@@ -14,6 +14,7 @@ const LAYERSWAP_API = 'https://api.layerswap.io/api/v2';
 /** LI.FI chain ids of the non-EVM networks Layerswap names in its own way. */
 const NON_EVM: Record<string, number> = {
   STARKNET_MAINNET: STARKNET_CHAIN_ID,
+  TON_MAINNET: TON_CHAIN_ID,
   SOLANA_MAINNET: 1151111081099710,
   TRON_MAINNET: 728126428,
   BITCOIN_MAINNET: 20000000000001,
@@ -58,7 +59,7 @@ export const layerswapProvider: Provider = {
   id: 'layerswap',
   name: 'Layerswap',
   async quote(req: QuoteRequest, signal) {
-    if (!touchesStarknet(req)) throw new NoRoute(tr('used for Starknet routes only'));
+    if (!touchesStarknet(req) && !touchesTon(req)) throw new NoRoute(tr('used for Starknet and TON routes only'));
     if (sameChain(req)) throw new NoRoute(tr('cross-chain only'));
     const list = await layerswapNetworks(signal);
     const from = networkOf(list, req.fromChain);

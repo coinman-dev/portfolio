@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { dashWallets } from '../../wallet/dash';
 import { diag } from '../../diag';
 import { ThorLikeDeposit } from './providers/thorlike';
 import { useT } from './i18n';
@@ -77,7 +78,11 @@ export const DashCoreSend: React.FC<Props> = ({ deposit, disabled, onSent }) => 
       }
       const list = await loadSources(report);
       setSources(list);
-      const first = list.find(enough);
+      // The address chosen in Exchange → Wallets → Dash Core comes first when it can pay.
+      const chosen = dashWallets.getStatus().pick;
+      const first =
+        list.find((s) => enough(s) && !!chosen && s.address === chosen.address && s.wallet === chosen.wallet) ??
+        list.find(enough);
       setPicked(first ? key(first) : '');
       setPhase('choose');
     } catch (err: any) {

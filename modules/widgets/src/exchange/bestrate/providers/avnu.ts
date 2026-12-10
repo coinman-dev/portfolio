@@ -1,7 +1,7 @@
 import { BrChain, NoRoute, Provider, QuoteRequest } from '../types';
 import { TrVars, tr } from '../i18n';
 import { getJson, humanAmount, sameAddress, sameChain } from './common';
-import type { StarknetCall } from '../execute/starknet';
+import type { StarknetCall, StarknetSwapPlan } from '../execute/starknet';
 
 /**
  * AVNU, the main swap aggregator on Starknet (Ekubo, JediSwap, Nostra and
@@ -63,18 +63,6 @@ export const avnuProvider: Provider = {
   },
 };
 
-/** One AVNU swap turned into the exact calls to sign, checked field by field. */
-export interface AvnuSwapPlan {
-  account: string;
-  calls: StarknetCall[];
-  amount: bigint;
-  toAmount: bigint;
-  toAmountMin: bigint;
-  via: string;
-  /** The calls approve exactly `amount` to AVNU's exchange first (one transaction with the swap). */
-  approves: boolean;
-  builtAt: number;
-}
 
 function refuse(reason: string, vars?: TrVars): never {
   throw new NoRoute(tr(reason, vars));
@@ -120,7 +108,7 @@ export function checkAvnuCalls(
 }
 
 /** A fresh quote for `account`, built into calls and checked (see `checkAvnuCalls`). */
-export async function buildAvnuSwap(req: QuoteRequest, account: string, signal: AbortSignal): Promise<AvnuSwapPlan> {
+export async function buildAvnuSwap(req: QuoteRequest, account: string, signal: AbortSignal): Promise<StarknetSwapPlan> {
   const params = new URLSearchParams({
     sellTokenAddress: req.fromToken.address,
     buyTokenAddress: req.toToken.address,
@@ -167,5 +155,7 @@ export async function buildAvnuSwap(req: QuoteRequest, account: string, signal: 
     via: dexes.join(', ') || 'AVNU',
     approves,
     builtAt: Date.now(),
+    contract: AVNU_EXCHANGE,
+    contractNote: tr("✓ AVNU's exchange contract; every call checked"),
   };
 }

@@ -4,6 +4,22 @@ import { tr } from '../i18n';
 
 export type { StarknetCall };
 
+/** A swap within Starknet turned into the exact calls to sign, checked field by field (AVNU, Fibrous). */
+export interface StarknetSwapPlan {
+  account: string;
+  calls: StarknetCall[];
+  amount: bigint;
+  toAmount: bigint;
+  toAmountMin: bigint;
+  via: string;
+  /** The calls approve exactly `amount` first (one transaction with the swap). */
+  approves: boolean;
+  builtAt: number;
+  /** The contract the swap goes to, and what was checked about it. */
+  contract: string;
+  contractNote: string;
+}
+
 /**
  * Starknet reads for Best Rate: balances, a dry run of a swap from the
  * user's account, and the receipt of a sent transaction. Public JSON-RPC

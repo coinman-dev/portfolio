@@ -74,6 +74,53 @@
   white-space: nowrap;
 }
 
+/* The wallet button on its own line under the title, full width. */
+.br-form__wallet {
+  margin-top: 10px;
+}
+
+.br-form__wallet .br-wallet {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+/* Network on the left, the address pushed to the right. */
+.br-form__wallet .br-wallet__addr,
+.br-form__wallet .br-wallet.is-empty .br-wallet__caret {
+  margin-left: auto;
+}
+
+.br-form__wallet .br-wallet > * {
+  flex: none;
+}
+
+.br-wallet__addr {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.br-form__wallet .br-wallet > .br-wallet__addr {
+  flex: 0 1 auto;
+}
+
+.br-wallet__addr-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.br-wallet__addr-tail {
+  flex: none;
+}
+
+.br-form__wallet .br-wallet-pop {
+  left: 0;
+  right: 0;
+  width: auto;
+}
+
 /* RU / EN switch, styled like the slippage choice. */
 .br-lang {
   display: inline-flex;
@@ -458,6 +505,17 @@
   margin: 8px 0;
 }
 
+.br-route__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.br-route__via {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .br-route__amount {
   font-size: 22px;
   font-weight: 700;
@@ -639,6 +697,7 @@
 }
 
 .br-route__actions {
+  flex: none;
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
@@ -1076,6 +1135,75 @@
   color: var(--br-good);
   font-size: 12px;
   text-align: right;
+}
+
+.br-saved-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.br-saved-row .br-wallet-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.br-saved-row__remove {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--br-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.br-saved-row__remove:hover {
+  background: var(--br-raised);
+  color: var(--br-text);
+}
+
+.br-saved-form {
+  display: grid;
+  gap: 6px;
+  margin: 4px 4px 2px;
+}
+
+.br-saved-form__net,
+.br-saved-form__input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--br-line);
+  border-radius: 8px;
+  background: var(--br-raised);
+  color: var(--br-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.br-saved-form__net:focus,
+.br-saved-form__input:focus {
+  border-color: rgba(255, 140, 0, 0.6);
+  outline: none;
+}
+
+.br-saved-form__input.br-mono {
+  font-size: 12px;
+}
+
+.br-saved-form__error {
+  font-size: 12px;
+}
+
+.br-saved-form__buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .br-dot {

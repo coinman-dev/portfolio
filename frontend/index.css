@@ -1273,7 +1273,8 @@ body.show-cur-price .col-cur-price {
     font-weight: 400;
     color: var(--color-text-muted);
 }
-#wallet-modal-onekey {
+#wallet-modal-onekey,
+#wallet-modal-dash {
     max-height: 260px;
 }
 .wallet-row.is-off .wallet-row-address {
@@ -1897,4 +1898,12 @@ body.show-cur-price .col-cur-price {
     border-radius: 8px;
     color: #ffb347;
     font-size: 13px;
+}
+
+/* Dash Core rows: the wallet's name next to an address label. */
+.wallet-row-sub {
+    margin-left: 6px;
+    color: var(--color-text-muted);
+    font-weight: 400;
+    font-size: 12px;
 }

@@ -17,6 +17,8 @@ import { mayanProvider } from './providers/mayan';
 import { layerswapProvider } from './providers/layerswap';
 import { rhinoProvider } from './providers/rhino';
 import { avnuProvider } from './providers/avnu';
+import { fibrousProvider } from './providers/fibrous';
+import { ekuboProvider } from './providers/ekubo';
 
 export const PROVIDERS: Provider[] = [
   socketProvider,
@@ -36,6 +38,8 @@ export const PROVIDERS: Provider[] = [
   layerswapProvider,
   rhinoProvider,
   avnuProvider,
+  fibrousProvider,
+  ekuboProvider,
   lifiProvider,
 ];
 
@@ -57,9 +61,11 @@ export const PROVIDER_FEES: Record<ProviderId, string> = {
   mayan: '0–0.1% by route, read from each quote — site',
   lifi: '0.25% (jumper.xyz: none)',
   jumper: 'none — site only',
-  layerswap: 'about 0.06%, read from each quote; Starknet routes — site',
+  layerswap: 'about 0.06%, read from each quote; Starknet and TON routes — site',
   rhino: '0.07% + network costs, read from each quote; Starknet routes — site',
   avnu: '0.1%, read from each quote; within Starknet only — swap here through OneKey',
+  fibrous: "0.15% router fee, read from Fibrous' router and taken off its quotes; within Starknet only — swap here through OneKey",
+  ekubo: 'none (pool fees are in the price); within Starknet only — site',
 };
 
 /** The most any service may take for itself, % of the input. */

@@ -5,9 +5,11 @@ import { oneKeyLink } from '../../wallet/onekey';
 import { QuoteRequest } from './types';
 import { RankedRoute } from './search';
 import { amountUSD } from './providers/common';
-import { AVNU_EXCHANGE, AvnuSwapPlan, buildAvnuSwap } from './providers/avnu';
+import { buildAvnuSwap } from './providers/avnu';
+import { buildFibrousSwap } from './providers/fibrous';
 import {
   StarknetSimulation,
+  StarknetSwapPlan,
   isBalanceShort,
   readStarknetBalance,
   readableReason,
@@ -36,7 +38,7 @@ interface StarknetPanelProps {
 }
 
 /**
- * A swap within Starknet (AVNU), signed in the OneKey desktop app through
+ * A swap within Starknet (AVNU or Fibrous), signed in the OneKey desktop app through
  * the CoinMan page in its browser (Exchange → Connect wallet → OneKey).
  * The calls are checked field by field and dry-run from the account before
  * they go to OneKey, which shows them once more for confirmation.
@@ -47,7 +49,7 @@ export const StarknetPanel: React.FC<StarknetPanelProps> = (props) => {
   const { onClose } = props;
   const t = useT();
   const [phase, setPhase] = useState<Phase>('building');
-  const [plan, setPlan] = useState<AvnuSwapPlan | null>(null);
+  const [plan, setPlan] = useState<StarknetSwapPlan | null>(null);
   const [simulation, setSimulation] = useState<StarknetSimulation | null>(null);
   const [online, setOnline] = useState<boolean | null>(null);
   const [feeWarning, setFeeWarning] = useState<string | null>(null);
@@ -82,7 +84,7 @@ export const StarknetPanel: React.FC<StarknetPanelProps> = (props) => {
           })
         );
       }
-      const built = await buildAvnuSwap(req, account, signal);
+      const built = await (route.provider === 'fibrous' ? buildFibrousSwap : buildAvnuSwap)(req, account, signal);
       const [sim, feeCoin] = await Promise.all([
         simulateStarknet(account, built.calls, req.toToken.address, signal),
         sellsFeeCoin ? Promise.resolve(held) : readStarknetBalance(strk, account, signal).catch(() => null),
@@ -107,7 +109,7 @@ export const StarknetPanel: React.FC<StarknetPanelProps> = (props) => {
       diag(
         'info',
         'BESTRATE',
-        `starknet plan AVNU ${built.via}: ${built.calls.map((c) => `${shortAddress(c.contractAddress)}.${c.entrypoint}`).join(' + ')}, ` +
+        `starknet plan ${route.providerName} ${built.via}: ${built.calls.map((c) => `${shortAddress(c.contractAddress)}.${c.entrypoint}`).join(' + ')}, ` +
           `min ${built.toAmountMin}, simulation ${sim.supported ? (sim.ok ? `ok, received ${sim.received}` : `failed: ${readableReason(sim.error ?? '')}`) : `n/a (${sim.error})`}`
       );
     } catch (err: any) {
@@ -252,8 +254,8 @@ export const StarknetPanel: React.FC<StarknetPanelProps> = (props) => {
             </div>
             <div>
               <span className="br-muted">{t('Contract')}</span>
-              <strong className="br-mono">{AVNU_EXCHANGE}</strong>
-              <span className="br-ok">{t("✓ AVNU's exchange contract; every call checked")}</span>
+              <strong className="br-mono">{plan.contract}</strong>
+              <span className="br-ok">{plan.contractNote}</span>
             </div>
             <div>
               <span className="br-muted">{t('Route')}</span>

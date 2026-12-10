@@ -28,6 +28,8 @@ const ALLOWED: &[&str] = &[
     "getwalletinfo",
     "getbalances",
     "listunspent",
+    // The wallet's receiving addresses, for Exchange → Wallets → Dash Core (read only).
+    "listreceivedbyaddress",
     "createrawtransaction",
     "decoderawtransaction",
     "signrawtransactionwithwallet",

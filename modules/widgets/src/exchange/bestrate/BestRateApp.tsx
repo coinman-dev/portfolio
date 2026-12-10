@@ -18,6 +18,8 @@ import {
 } from './search';
 import { addressKey, addressName, formatAmount, formatUSD, isAddressFor, shortAddress } from './format';
 import { oneKeyLink } from '../../wallet/onekey';
+import { dashWallets, DashState } from '../../wallet/dash';
+import { canSave, savedAddresses, savedAddressOf, savedNetworkOf, SavedState } from './saved';
 import type { AccountNetwork, OneKeyStatus } from '../../onekey/coinman';
 import { cowTradeForPair } from './providers/cow';
 import { jumperPairUrl } from './providers/lifi';
@@ -70,7 +72,7 @@ const WALLET_CHAINS = wagmiConfig.chains.map((c) => c.id as number);
 /** Services whose routes get a Swap button (others only link to their site). */
 const SIGNABLE: ProviderId[] = ['relay', 'socket', 'across', 'kyberswap', 'velora', 'sushi', 'debridge', 'lifi', 'maya', 'thorchain'];
 /** Services whose Starknet routes are signed here, in OneKey (Exchange → Connect wallet → OneKey). */
-const STARKNET_SIGNABLE: ProviderId[] = ['avnu'];
+const STARKNET_SIGNABLE: ProviderId[] = ['avnu', 'fibrous'];
 /** The OneKey network whose address can stand for a chain's typed-in one. */
 function oneKeyNetworkOf(chain: BrChain): AccountNetwork | null {
   switch (chain.type) {
@@ -82,6 +84,8 @@ function oneKeyNetworkOf(chain: BrChain): AccountNetwork | null {
       return 'tron';
     case 'MVM':
       return 'sui';
+    case 'TON':
+      return 'ton';
     case 'UTXO':
       return chain.key === 'btc' ? 'bitcoin' : null;
     default:
@@ -221,6 +225,11 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   );
 
   useEffect(() => oneKeyLink.subscribe(setOneKey), []);
+  /** Exchange → Wallets → Dash Core: the address chosen for DASH. */
+  const [dash, setDash] = useState<DashState>(dashWallets.getStatus);
+  useEffect(() => dashWallets.subscribe(setDash), []);
+  const [myAddresses, setMyAddresses] = useState<SavedState>(savedAddresses.getStatus);
+  useEffect(() => savedAddresses.subscribe(setMyAddresses), []);
 
   useEffect(
     () =>
@@ -336,7 +345,20 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     const key = addressKey(chain);
     return addresses[key] ?? (key === 'btc' ? addresses.UTXO : undefined) ?? '';
   };
-  const typedAddress = (chain: BrChain) => oneKeyAddressOf(chain) ?? ownTyped(chain);
+  /** The Dash Core address chosen in the wallet list, for DASH. */
+  const dashAddressOf = (chain: BrChain): string | undefined =>
+    addressKey(chain) === 'dash' && dash.pick ? dash.pick.address : undefined;
+  /** The address chosen under My addresses (Litecoin, Dogecoin, Bitcoin Cash, XRP). */
+  const savedOf = (chain: BrChain): string | undefined => (canSave(chain) ? savedAddressOf(myAddresses, chain) : undefined);
+  /** An address a connected wallet or My addresses gives for this chain. */
+  const walletAddressOf = (chain: BrChain) => oneKeyAddressOf(chain) ?? dashAddressOf(chain) ?? savedOf(chain);
+  const walletLabelOf = (chain: BrChain) => {
+    const network = oneKeyNetworkOf(chain);
+    if (network && oneKeyAddressOf(chain)) return networkName(network);
+    if (dashAddressOf(chain)) return 'Dash';
+    return savedNetworkOf(addressKey(chain))?.name ?? addressName(chain);
+  };
+  const typedAddress = (chain: BrChain) => walletAddressOf(chain) ?? ownTyped(chain);
   const addressOf = (chain?: BrChain) =>
     !chain ? undefined : chain.type === 'EVM' ? evmAddress : typedAddress(chain).trim() || undefined;
   const fromAddress = addressOf(fromChain);
@@ -382,31 +404,42 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const missingNames = missing.map(addressName).join(t(' and '));
   // Only a missing receiver holds up a deposit or swap; a sender stand-in only shapes quotes.
   const receiverMissing = !!toChain && missing.some((c) => addressKey(c) === addressKey(toChain));
-  // A chain using its OneKey address needs no field: the wallet button shows and switches it.
-  const fieldChains = addressChains.filter((c) => !oneKeyAddressOf(c));
+  // A chain using a wallet's address (OneKey, Dash Core) needs no field: the wallet button shows and switches it.
+  const fieldChains = addressChains.filter((c) => !walletAddressOf(c));
 
   /** The wallet button: the address the sending side (else the receiving side) works with. */
   const shownWallet: ShownWallet | null = (() => {
     for (const chain of [fromChain, toChain]) {
       if (!chain) continue;
       if (chain.type === 'EVM') {
-        if (evmAddress) return { address: evmAddress, viewOnly };
+        if (evmAddress) return { address: evmAddress, network: chain.name, viewOnly };
         continue;
       }
-      const address = oneKeyAddressOf(chain);
-      const network = oneKeyNetworkOf(chain);
-      if (address && network) return { address, network: networkName(network) };
+      const address = walletAddressOf(chain);
+      if (address) return { address, network: walletLabelOf(chain) };
     }
-    return evmAddress ? { address: evmAddress, viewOnly } : null;
+    return evmAddress ? { address: evmAddress, network: 'EVM', viewOnly } : null;
   })();
   const pairNetworks = [fromChain, toChain]
     .map((c) => (c ? oneKeyNetworkOf(c) : null))
     .filter((n): n is AccountNetwork => !!n);
-  /** The OneKey address the coins arrive at, when the wallet button shows another one. */
-  const receiverOneKey =
-    toChain && !customReceiver && toChain.type !== 'EVM' && oneKeyAddressOf(toChain) !== shownWallet?.address
-      ? oneKeyAddressOf(toChain)
-      : undefined;
+  const pairDash = [fromChain, toChain].some((c) => !!c && addressKey(c) === 'dash');
+  const pairSaved = [fromChain, toChain].filter((c): c is BrChain => !!c && canSave(c)).map(addressKey);
+  /** The wallet address the coins arrive at, when the wallet button shows another one. */
+  const receiverWallet = (() => {
+    if (!toChain || customReceiver) return undefined;
+    const address = toChain.type === 'EVM' ? evmAddress : walletAddressOf(toChain);
+    if (!address || address === shownWallet?.address) return undefined;
+    const label =
+      toChain.type === 'EVM'
+        ? t('to your wallet')
+        : oneKeyAddressOf(toChain)
+          ? t('to your OneKey {network} address', { network: addressName(toChain) })
+          : dashAddressOf(toChain)
+            ? t('to your Dash Core address')
+            : t('to your saved {network} address', { network: addressName(toChain) });
+    return { address, label };
+  })();
 
   const request: QuoteRequest | null = useMemo(() => {
     if (!fromChain || !toChain || !fromToken || !toToken || !amount) return null;
@@ -602,8 +635,6 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           <div className="br-form__head">
             <h2>{t('Best rate')}</h2>
             <LangSwitch />
-            {/* The Wallet Connect wallets and the OneKey network addresses; a click picks one. */}
-            <WalletMenu shown={shownWallet} oneKey={oneKey} pairNetworks={pairNetworks} />
             <button
               type="button"
               className="br-icon-btn"
@@ -613,6 +644,19 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
             >
               ⚙
             </button>
+          </div>
+          {/* Its own line: the network and address need the room. A click lists
+              the Wallet Connect wallets, OneKey network addresses, Dash Core and My addresses. */}
+          <div className="br-form__wallet">
+            <WalletMenu
+              shown={shownWallet}
+              oneKey={oneKey}
+              pairNetworks={pairNetworks}
+              dash={dash}
+              pairDash={pairDash}
+              saved={myAddresses}
+              pairSaved={pairSaved}
+            />
           </div>
           <p className="br-muted br-form__lead">
             {t(
@@ -766,11 +810,11 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                 {t('This token is {status} — check the address.', { status: t(toToken.status) })}
               </span>
             )}
-            {receiverOneKey && toChain && (
+            {receiverWallet && (
               <span className="br-muted br-receiver-line">
-                {t('to your OneKey {network} address', { network: addressName(toChain) })}{' '}
-                <span className="br-mono" title={receiverOneKey}>
-                  {shortAddress(receiverOneKey)}
+                {receiverWallet.label}{' '}
+                <span className="br-mono" title={receiverWallet.address}>
+                  {shortAddress(receiverWallet.address)}
                 </span>
               </span>
             )}
@@ -833,6 +877,20 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                   />
                   {invalid && <span className="br-warn">{t('Not a valid {name} address.', { name })}</span>}
                   {oneKeyHint(chain)}
+                  {addressKey(chain) === 'dash' && dash.configured && (
+                    <span className="br-muted">{t('Or pick an address of your Dash Core wallet: the wallet button above.')}</span>
+                  )}
+                  {canSave(chain) &&
+                    (value.trim() && !invalid ? (
+                      <span className="br-muted">
+                        <button type="button" className="br-link" onClick={() => savedAddresses.add(key, value)}>
+                          {t('Save to My addresses')}
+                        </button>{' '}
+                        {t('— then pick it under the wallet button above.')}
+                      </span>
+                    ) : (
+                      <span className="br-muted">{t('Or keep your {name} addresses under the wallet button above (My addresses).', { name })}</span>
+                    ))}
                 </label>
               );
             })}

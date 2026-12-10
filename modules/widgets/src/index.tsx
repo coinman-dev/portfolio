@@ -10,6 +10,7 @@ import { EarnMountOptions, EarnInstance } from './earn/types';
 import { ExchangeMountOptions, ExchangeInstance } from './types';
 import * as wallet from './wallet/wallet';
 import { CoinmanOneKey } from './wallet/onekey';
+import { CoinmanDash } from './wallet/dash';
 import './styles.css';
 
 export function mountLiFi(options: ExchangeMountOptions): ExchangeInstance {
@@ -99,6 +100,7 @@ declare global {
     };
     CoinmanWallet?: typeof CoinmanWallet;
     CoinmanOneKey?: typeof CoinmanOneKey;
+    CoinmanDash?: typeof CoinmanDash;
   }
 }
 
@@ -131,6 +133,7 @@ if (typeof window !== 'undefined') {
   };
   window.CoinmanWallet = CoinmanWallet;
   window.CoinmanOneKey = CoinmanOneKey;
+  window.CoinmanDash = CoinmanDash;
   // onekey.js follows the OneKey link from now on (the bundle loads late).
   window.dispatchEvent(new CustomEvent('coinman-onekey-ready'));
 }

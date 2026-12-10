@@ -1,5 +1,6 @@
 import { BrChain, BrToken, ChainType, NoRoute, QuoteRequest, Reliability } from '../types';
 import { addressKey } from '../format';
+import { tonAccount } from '../catalog';
 import { tr } from '../i18n';
 
 /**
@@ -15,6 +16,9 @@ const STAND_IN: Partial<Record<ChainType, string>> = {
   XRPL: 'rrrrrrrrrrrrrrrrrrrrrhoLvTp',
   // No deployed account; NEAR Intents rejects the zero address and short ones.
   STARKNET: '0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+  // 0:0123…cdef, no deployed account. Relay refuses the all-zero account
+  // ("a token contract"), so it is not used here.
+  TON: 'UQABI0VniavN7wEjRWeJq83vASNFZ4mrze8BI0VniavN7_z7',
 };
 const UTXO_STAND_IN: Record<string, string> = {
   btc: '1111111111111111111114oLvT2',
@@ -51,8 +55,12 @@ export function baseUnits(value: unknown, decimals: number): bigint {
   return BigInt(whole || '0') * 10n ** BigInt(decimals) + BigInt((fraction + '0'.repeat(decimals)).slice(0, decimals) || '0');
 }
 
-/** Same address? Starknet ones are compared as numbers, EVM ones in any case. */
+/** Same address? Starknet ones are compared as numbers, TON ones by account (EQ…/UQ…/0:…), EVM ones in any case. */
 export function sameAddress(chain: BrChain, a: string, b: string): boolean {
+  if (chain.type === 'TON') {
+    const account = tonAccount(a);
+    return !!account && account === tonAccount(b);
+  }
   if (chain.type === 'STARKNET') {
     const n = (x: string) => x.trim().toLowerCase().replace(/^0x0*/, '');
     return n(a) === n(b);
@@ -60,14 +68,20 @@ export function sameAddress(chain: BrChain, a: string, b: string): boolean {
   return chain.type === 'EVM' ? a.toLowerCase() === b.toLowerCase() : a === b;
 }
 
-/** For services that do not know Starknet: a plain "not supported" instead of their own error. */
-export function refuseStarknet(req: QuoteRequest): void {
-  const chain = [req.fromChain, req.toChain].find((c) => c.type === 'STARKNET');
+/**
+ * For services that know neither Starknet nor TON (both missing from LI.FI's
+ * list): a plain "not supported" instead of their own error.
+ */
+export function refuseStarknet(req: QuoteRequest, types: ChainType[] = ['STARKNET', 'TON']): void {
+  const chain = [req.fromChain, req.toChain].find((c) => types.includes(c.type));
   if (chain) throw new NoRoute(tr('{chain} is not supported', { chain: chain.name }));
 }
 
 /** Starknet is on one side of the swap: the services below serve only those routes here. */
 export const touchesStarknet = (req: QuoteRequest) => req.fromChain.type === 'STARKNET' || req.toChain.type === 'STARKNET';
+
+/** TON is on one side of the swap. */
+export const touchesTon = (req: QuoteRequest) => req.fromChain.type === 'TON' || req.toChain.type === 'TON';
 
 export const amountUSD = (amount: bigint, token: BrToken) => toUnits(amount, token.decimals) * token.priceUSD;
 

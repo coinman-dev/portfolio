@@ -115,7 +115,8 @@ var AppExchange = (function () {
         // The first wallet goes straight to the QR code; after that, the list
         // (also when only OneKey Connect is in use).
         var oneKey = window.CoinmanOneKey && window.CoinmanOneKey.getStatus();
-        if (window.CoinmanWallet.listWallets().length || (oneKey && oneKey.state === 'connected')) {
+        var dash = window.CoinmanDash && window.CoinmanDash.getStatus();
+        if (window.CoinmanWallet.listWallets().length || (oneKey && oneKey.state === 'connected') || (dash && dash.configured)) {
             openWalletModal();
             return;
         }
@@ -227,6 +228,72 @@ var AppExchange = (function () {
         box.innerHTML = note + nets.map(function (n) { return oneKeyRow(n, status); }).join('');
     }
 
+    /* ── Dash Core: the addresses of the wallets open in Dash-Qt ── */
+
+    var dashSubscribed = false;
+    /** Rows shown at most; the addresses with coins come first. */
+    var DASH_ROWS = 25;
+
+    function dashRow(a, used) {
+        var esc = window.Utils.escapeHtml;
+        var name = a.label || a.wallet || 'default wallet';
+        return '<div class="wallet-row' + (used ? ' selected' : '') + '" data-wallet="' + esc(a.wallet) + '" data-address="' + esc(a.address) + '"' +
+            ' onclick="AppExchange.handleDashPick(this.dataset.wallet, this.dataset.address)"' +
+            ' title="' + (used ? 'Click to stop using this address in the app' : 'Click to use this address for DASH in the app') + '">' +
+            '<span class="wallet-row-dot' + (used ? ' connected' : '') + '"></span>' +
+            '<div class="wallet-row-main">' +
+            '<div class="wallet-row-name">' + esc(name) + (a.label && a.wallet ? ' <span class="wallet-row-sub">' + esc(a.wallet) + '</span>' : '') + '</div>' +
+            '<div class="wallet-row-address">' + esc(a.address) + '</div>' +
+            '</div>' +
+            '<div class="wallet-row-meta"><div>' + (a.balance && a.balance !== '0' ? esc(a.balance) + ' DASH' : 'DASH') + '</div>' +
+            '<div class="wallet-row-state">' + (used ? 'Used in the app' : '') + '</div></div>' +
+            '</div>';
+    }
+
+    function renderDashSection() {
+        var box = document.getElementById('wallet-modal-dash');
+        if (!box) return;
+        var esc = window.Utils.escapeHtml;
+        var api = window.CoinmanDash;
+        var status = api && api.getStatus();
+        if (!status || !status.configured) {
+            box.innerHTML = '<div class="wallet-row" onclick="AppExchange.closeWalletModal(); AppDashCore.open()">' +
+                '<span class="wallet-row-dot"></span>' +
+                '<div class="wallet-row-main"><div class="wallet-row-name">Dash Core (Dash-Qt)</div>' +
+                '<div class="wallet-row-address">not connected</div></div>' +
+                '<div class="wallet-row-meta"><button type="button" class="wallet-row-connect">Connect Dash Core</button></div>' +
+                '</div>';
+            return;
+        }
+        var pick = status.pick;
+        var list = status.addresses || [];
+        var html = '';
+        if (status.error) html += '<div class="wallet-onekey-note">' + esc(status.error) + '</div>';
+        if (status.loading && !status.addresses) html += '<div class="wallet-list-empty">Reading the wallets…</div>';
+        // The chosen address stays visible while Dash-Qt is closed.
+        if (pick && !list.some(function (a) { return a.address === pick.address; })) {
+            html += dashRow({ wallet: pick.wallet, address: pick.address, label: '', balance: '' }, true);
+        }
+        html += list.slice(0, DASH_ROWS).map(function (a) {
+            return dashRow(a, !!pick && pick.address === a.address && pick.wallet === a.wallet);
+        }).join('');
+        if (list.length > DASH_ROWS) {
+            html += '<div class="wallet-list-empty">' + (list.length - DASH_ROWS) + ' more addresses (fewer coins) are not listed.</div>';
+        }
+        if (status.addresses && !list.length) {
+            html += '<div class="wallet-list-empty">No ordinary (X…) addresses in the open wallets.</div>';
+        }
+        box.innerHTML = html;
+    }
+
+    function handleDashPick(wallet, address) {
+        var api = window.CoinmanDash;
+        if (!api) return;
+        var pick = api.getStatus().pick;
+        var same = pick && pick.address === address && pick.wallet === wallet;
+        api.setPick(same ? null : { wallet: wallet, address: address });
+    }
+
     function handleOneKeyUse(network) {
         var api = window.CoinmanOneKey;
         if (!api) return;
@@ -253,6 +320,7 @@ var AppExchange = (function () {
 
     function renderWalletModal() {
         renderOneKeySection();
+        renderDashSection();
         var list = document.getElementById('wallet-modal-list');
         if (!list || !window.CoinmanWallet) return;
 
@@ -315,6 +383,15 @@ var AppExchange = (function () {
         }
         if (window.CoinmanOneKey && window.CoinmanOneKey.getStatus().state === 'connected') {
             window.CoinmanOneKey.refreshNetworks();
+        }
+        if (!dashSubscribed && window.CoinmanDash) {
+            dashSubscribed = true;
+            window.CoinmanDash.subscribe(function () {
+                if (isWalletModalOpen()) renderDashSection();
+            });
+        }
+        if (window.CoinmanDash && window.CoinmanDash.getStatus().configured) {
+            window.CoinmanDash.refresh().catch(function () { /* shown in the list */ });
         }
         renderWalletModal();
         if (window.UI && typeof window.UI.openModal === 'function') {
@@ -690,6 +767,7 @@ var AppExchange = (function () {
         saveExchangeSettings: saveExchangeSettings,
         handleWalletClick: handleWalletClick,
         handleOneKeyUse: handleOneKeyUse,
+        handleDashPick: handleDashPick,
         handleOneKeyNetwork: handleOneKeyNetwork,
         openWalletModal: openWalletModal,
         closeWalletModal: closeWalletModal,
