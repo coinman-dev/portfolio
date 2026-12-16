@@ -418,6 +418,20 @@
   accent-color: var(--br-accent);
 }
 
+.br-private {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.br-private__notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 24px;
+  font-size: 12px;
+}
+
 /* Routes */
 
 .br-routes {
@@ -489,6 +503,11 @@
 
 .br-badge--bad {
   color: var(--br-bad);
+}
+
+.br-badge--private {
+  background: rgba(155, 125, 255, 0.16);
+  color: #b9a6ff;
 }
 
 .br-route__rel {

@@ -22,7 +22,9 @@ export type StatusRef =
   | { kind: 'socket'; quoteId: string }
   | { kind: 'lifi'; bridge: string; fromChain: number; toChain: number }
   | { kind: 'thorlike'; provider: ThorLikeId }
-  | { kind: 'across'; originChainId: number };
+  | { kind: 'across'; originChainId: number }
+  /** A NEAR Intents (1Click) deposit address, followed until the payout. */
+  | { kind: 'near'; depositAddress: string; depositMemo?: string };
 
 type Hex = `0x${string}`;
 

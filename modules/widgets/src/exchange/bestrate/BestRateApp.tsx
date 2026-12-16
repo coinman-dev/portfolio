@@ -30,6 +30,8 @@ import { ExecutePanel } from './ExecutePanel';
 import { StarknetPanel } from './StarknetPanel';
 import { accountNetworkName, ShownWallet, WalletMenu } from './WalletMenu';
 import { DepositPanel } from './DepositPanel';
+import { NearDepositPanel } from './NearDepositPanel';
+import { setNearApiKey } from './providers/near';
 import { isDepositChain, thorlikeConfig } from './providers/thorlike';
 import { HistoryPanel } from './HistoryPanel';
 import { resumePending } from './history';
@@ -115,6 +117,8 @@ interface BestRateSettings {
    */
   addresses?: Partial<Record<string, string>>;
   nearApiKey?: string;
+  /** Only routes that hide the deposit-payout link (NEAR Confidential Intents). */
+  privateSwap?: boolean;
   lang?: Lang;
 }
 
@@ -441,6 +445,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     return { address, label };
   })();
 
+  setNearApiKey(settings.nearApiKey);
   const request: QuoteRequest | null = useMemo(() => {
     if (!fromChain || !toChain || !fromToken || !toToken || !amount) return null;
     if (fromChain.id === toChain.id && fromToken.address.toLowerCase() === toToken.address.toLowerCase()) return null;
@@ -455,8 +460,9 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
       slippageBps: settings.slippageBps ?? 50,
       fromNativePriceUSD: nativePrice,
       nearApiKey: settings.nearApiKey?.trim() || undefined,
+      privateSwap: !!settings.privateSwap,
     };
-  }, [fromChain, toChain, fromToken, toToken, amount, fromAddress, toAddress, settings.slippageBps, nativePrice, settings.nearApiKey]);
+  }, [fromChain, toChain, fromToken, toToken, amount, fromAddress, toAddress, settings.slippageBps, nativePrice, settings.nearApiKey, settings.privateSwap]);
 
   const disabled = useMemo(() => new Set(settings.disabled ?? []), [settings.disabled]);
   const requestKey = request
@@ -470,6 +476,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
         request.toAddress,
         request.slippageBps,
         request.nearApiKey ? 'key' : '',
+        request.privateSwap ? 'private' : '',
         [...disabled].sort().join(','),
         refreshTick,
         // Notes and reasons come back in the language asked for.
@@ -533,7 +540,9 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
       ((SIGNABLE.includes(route.provider) && request.fromChain.type === 'EVM' && WALLET_CHAINS.includes(request.fromChain.id)) ||
         (STARKNET_SIGNABLE.includes(route.provider) && request.fromChain.type === 'STARKNET'));
     // Maya or THORChain from Bitcoin, Dash or Zcash: the user sends to the vault by hand.
+    // A private NEAR route: the app gets a one-time deposit address, the user sends to it.
     const depositHere = (route: RankedRoute) => {
+      if (route.provider === 'near' && route.private) return !route.estimateOnly;
       const cfg = thorlikeConfig(route.provider);
       return !!cfg && isDepositChain(cfg, request.fromChain);
     };
@@ -897,6 +906,38 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           </div>
           )}
 
+          <div className="br-private">
+            <label className="br-check">
+              <input
+                type="checkbox"
+                checked={!!settings.privateSwap}
+                onChange={(e) => update({ privateSwap: e.target.checked })}
+              />
+              <span>
+                <strong>{t('Private swap')}</strong>{' '}
+                <span className="br-muted">{t('only routes that hide which deposit paid for which payout')}</span>
+              </span>
+            </label>
+            {settings.privateSwap && (
+              <div className="br-private__notes">
+                <span className="br-muted">
+                  {t(
+                    'NEAR Confidential Intents: solvers settle inside NEAR, so on-chain nobody can tie your deposit to your payout. Your deposit, the payout, its amount and the receiver stay public — use a fresh receiver address.'
+                  )}
+                </span>
+                {!settings.nearApiKey?.trim() && (
+                  <span className="br-warn">
+                    {t('Private quotes need a NEAR Intents API key (free): get it at')}{' '}
+                    <button type="button" className="br-link" onClick={() => openSite('https://partners.near-intents.org/')}>
+                      partners.near-intents.org ↗
+                    </button>{' '}
+                    {t('and paste it in the settings (gear) → NEAR Intents API key.')}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
           <div className="br-sites">
             <span className="br-side__label">{t('Also check on their own sites')}</span>
             {request &&
@@ -991,7 +1032,11 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
               {sections.deposit.length > 0 && (
                 <RouteSection
                   title={t('Send from your own wallet')}
-                  hint={t("no wallet connection: send to the network's vault with the memo shown")}
+                  hint={
+                    sections.deposit.some((route) => route.provider === 'near')
+                      ? t('no wallet connection: send to the deposit address shown, from any wallet')
+                      : t("no wallet connection: send to the network's vault with the memo shown")
+                  }
                   empty=""
                   routes={sections.deposit}
                   expanded={expanded.deposit}
@@ -1076,7 +1121,13 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
 
       {showHistory && <HistoryPanel onClose={closeHistory} />}
 
-      {depositing && request && <DepositPanel route={depositing} req={request} onClose={() => setDepositing(null)} />}
+      {depositing &&
+        request &&
+        (depositing.provider === 'near' ? (
+          <NearDepositPanel route={depositing} req={request} refundGuess={fromAddress} onClose={() => setDepositing(null)} />
+        ) : (
+          <DepositPanel route={depositing} req={request} onClose={() => setDepositing(null)} />
+        ))}
 
       {executing && request && (
         <ExecutePanel

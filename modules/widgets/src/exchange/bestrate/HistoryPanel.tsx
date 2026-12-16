@@ -14,7 +14,7 @@ const STATUS_LABELS: Record<SwapStatus, string> = {
   cancelled: 'Cancelled',
 };
 
-const STEP_LABELS: Record<string, string> = { reset: 'reset', approve: 'approve', swap: 'swap' };
+const STEP_LABELS: Record<string, string> = { reset: 'reset', approve: 'approve', swap: 'swap', deposit: 'deposit address' };
 
 /** The services' own pages that follow a transfer across chains. */
 function trackerUrl(record: SwapRecord): string | null {
@@ -67,7 +67,7 @@ function HistoryRow({ record }: { record: SwapRecord }) {
               key={tx.step}
               type="button"
               className="br-link"
-              onClick={() => openExternal(`${record.explorer}/tx/${tx.hash}`)}
+              onClick={() => openExternal(`${record.explorer}/${tx.step === 'deposit' ? 'address' : 'tx'}/${tx.hash}`)}
             >
               {t(STEP_LABELS[tx.step] ?? tx.step)} ↗
             </button>

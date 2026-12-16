@@ -103,9 +103,13 @@ export async function searchRoutes(
   signal: AbortSignal,
   onProgress?: (partial: SearchResult, pending: number) => void
 ): Promise<SearchResult> {
-  const providers = PROVIDERS.filter((p) => enabled(p.id));
   const routes: RouteQuote[] = [];
   const failures: Failure[] = [];
+  // A private swap asks only the services that offer one; the rest are listed as such.
+  const providers = PROVIDERS.filter((p) => enabled(p.id) && (!req.privateSwap || p.private));
+  if (req.privateSwap) {
+    for (const p of PROVIDERS) if (enabled(p.id) && !p.private) failures.push({ provider: p.id, name: p.name, reason: 'no private swaps' });
+  }
   let pending = providers.length;
   await Promise.all(
     providers.map(async (provider) => {

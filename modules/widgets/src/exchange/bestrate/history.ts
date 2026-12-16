@@ -35,7 +35,7 @@ export interface SwapRecord {
   };
   user: string;
   receiver: string;
-  txs: { step: RunStep; hash: string }[];
+  txs: { step: RunStep | 'deposit'; hash: string }[];
   /** Source chain explorer, for transaction links. */
   explorer?: string;
   statusRef: StatusRef;
@@ -179,6 +179,8 @@ export function recordDeposit(input: {
   min: bigint;
   hash: string;
   statusRef: StatusRef;
+  /** 'deposit': `hash` is the deposit address (sent by hand, no transaction ID given). */
+  step?: 'swap' | 'deposit';
 }): SwapRecord {
   const { req } = input;
   const record: SwapRecord = {
@@ -208,7 +210,7 @@ export function recordDeposit(input: {
     // Sent from the user's own wallet, outside the app: no sender to show.
     user: '',
     receiver: req.toAddress ?? '',
-    txs: [{ step: 'swap', hash: input.hash }],
+    txs: [{ step: input.step ?? 'swap', hash: input.hash }],
     explorer: req.fromChain.explorer,
     statusRef: input.statusRef,
     status: 'pending',
@@ -281,7 +283,7 @@ export async function resumePending(signal: AbortSignal): Promise<void> {
   const records = await loadHistory();
   for (const record of records) {
     if (resuming.has(record.id)) continue;
-    const swap = record.txs.find((tx) => tx.step === 'swap');
+    const swap = record.txs.find((tx) => tx.step === 'swap' || tx.step === 'deposit');
     if (record.status === 'sending' && !swap) {
       if (Date.now() - record.createdAt > ABANDONED_MS) {
         void saveRecord({ ...record, status: 'cancelled', detail: 'the swap itself was never sent' });

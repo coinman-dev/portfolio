@@ -555,4 +555,54 @@ export const RU: Record<string, string> = {
   '— then pick it under the wallet button above.': '— потом он выбирается кнопкой кошелька вверху.',
   'Or keep your {name} addresses under the wallet button above (My addresses).':
     'Или сохраните свои адреса {name} под кнопкой кошелька вверху («Мои адреса»).',
+  // Private swap (NEAR Confidential Intents)
+  'Private swap: the swap runs inside NEAR Intents, so the chain does not link your deposit to the payout. The payout itself, its amount and the receiving address are public.':
+    'Приватный обмен: обмен идёт внутри NEAR Intents, поэтому в блокчейне не видно, какой депозит оплатил какую выплату. Сама выплата, её сумма и адрес получателя публичны.',
+  'You receive at': 'Получение на',
+  'Refund address on {chain}': 'Адрес возврата в {chain}',
+  'Your {name} address — the deposit comes back here if the swap fails':
+    'Ваш адрес {name} — депозит вернётся сюда, если обмен не пройдёт',
+  'Use an address of your own wallet, not an exchange account.':
+    'Укажите адрес своего кошелька, а не счёта на бирже.',
+  'The payout goes to the same address you send from: a private swap hides nothing then. Receive to another address of yours.':
+    'Выплата идёт на тот же адрес, с которого вы отправляете: тогда приватный обмен ничего не скрывает. Получайте на другой свой адрес.',
+  'Asking NEAR Intents for a deposit address…': 'Запрашиваю у NEAR Intents адрес депозита…',
+  'To the one-time deposit address': 'На одноразовый адрес депозита',
+  'made for this swap only; do not send to it twice':
+    'создан только для этого обмена; не отправляйте на него дважды',
+  'With the memo': 'С memo',
+  'Without the memo the deposit is lost.': 'Без memo депозит потеряется.',
+  'then about {time} to arrive': 'затем около {time} до поступления',
+  'Refunds go to': 'Возврат на',
+  'After sending: your transaction ID (optional)':
+    'После отправки: ID вашей транзакции (необязательно)',
+  'speeds the swap up; without it NEAR Intents waits for the deposit to show':
+    'ускоряет обмен; без него NEAR Intents ждёт, пока депозит появится',
+  'NEAR Intents refunded the deposit to the refund address.':
+    'NEAR Intents вернул депозит на адрес возврата.',
+  'The swap failed{detail}.': 'Обмен не удался{detail}.',
+  'Get the deposit address': 'Получить адрес депозита',
+  'Private swap': 'Приватный обмен',
+  'only routes that hide which deposit paid for which payout':
+    'только маршруты, скрывающие, какой депозит оплатил какую выплату',
+  'NEAR Confidential Intents: solvers settle inside NEAR, so on-chain nobody can tie your deposit to your payout. Your deposit, the payout, its amount and the receiver stay public — use a fresh receiver address.':
+    'NEAR Confidential Intents: решатели рассчитываются внутри NEAR, поэтому в блокчейне никто не свяжет ваш депозит с выплатой. Депозит, выплата, её сумма и получатель остаются публичными — получайте на новый адрес.',
+  'Private quotes need a NEAR Intents API key (free): get it at':
+    'Для приватных котировок нужен API-ключ NEAR Intents (бесплатный): получите его на',
+  'and paste it in the settings (gear) → NEAR Intents API key.':
+    'и вставьте в настройках (шестерёнка) → «API-ключ NEAR Intents».',
+  'no wallet connection: send to the deposit address shown, from any wallet':
+    'без подключения кошелька: отправьте на показанный адрес депозита с любого кошелька',
+  'Nobody on-chain can tie your deposit to your payout':
+    'В блокчейне никто не свяжет ваш депозит с выплатой',
+  'Private': 'Приватный',
+  'private swaps need a NEAR Intents API key: Best Rate settings (gear)':
+    'для приватного обмена нужен API-ключ NEAR Intents: настройки Best Rate (шестерёнка)',
+  'NEAR Intents solvers, confidential': 'решатели NEAR Intents, конфиденциально',
+  'enter the receiver address': 'введите адрес получателя',
+  'less than the quoted amount arrived': 'пришло меньше, чем в котировке',
+  'no private swaps': 'нет приватных обменов',
+  'deposit address': 'адрес депозита',
+  'NEAR Intents did not accept the API key: check it in Best Rate settings (gear)':
+    'NEAR Intents не принял API-ключ: проверьте его в настройках Best Rate (шестерёнка)',
 };

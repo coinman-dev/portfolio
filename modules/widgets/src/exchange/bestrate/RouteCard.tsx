@@ -66,6 +66,11 @@ export const RouteCard: React.FC<RouteCardProps> = ({
               {t(BADGE_LABELS[badge])}
             </span>
           ))}
+          {route.private && (
+            <span className="br-badge br-badge--private" title={t('Nobody on-chain can tie your deposit to your payout')}>
+              {t('Private')}
+            </span>
+          )}
           {route.estimateOnly && <span className="br-badge br-badge--estimate">{t('Estimate · site only')}</span>}
           {route.suspicious && <span className="br-badge br-badge--bad">{t('Too good to be true')}</span>}
           {route.heavyLoss && <span className="br-badge br-badge--bad">{t('Loses over 3%')}</span>}
