@@ -1,16 +1,17 @@
 # Best Rate
 
-**Exchange → Best Rate** asks 15 exchange and bridge services at once and
+**Exchange → Best Rate** asks 20 exchange and bridge services at once and
 shows their offers side by side, best first.
 
 ![Best Rate](../images/en/best-rate.png)
 
 Services: LI.FI, Bungee/Socket, Relay, KyberSwap, CoW Protocol, deBridge,
 NEAR Intents, Maya Protocol, THORChain, Across, SushiSwap, Velora, Jupiter,
-Cetus and Mayan, plus a LlamaSwap link for swaps within one EVM network.
+Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous and Ekubo, plus a LlamaSwap
+link for swaps within one EVM network.
 
-Networks and coins: EVM networks, Solana, Tron and Sui, and native BTC,
-DASH, ZEC, LTC, DOGE, BCH and XRP.
+Networks and coins: EVM networks, Solana, Tron, Sui, Starknet and TON, and
+native BTC, DASH, ZEC, LTC, DOGE, BCH and XRP.
 
 The **RU / EN** switch at the top changes the module's language.
 
@@ -28,6 +29,11 @@ address).
 
 **Send to another address** — the coins are sent to an address you type
 instead of your wallet.
+
+**The wallet button** at the top picks the addresses to use: WalletConnect
+wallets, OneKey networks, Dash Core addresses, and **My addresses** — your
+saved Litecoin, Dogecoin, Bitcoin Cash and XRP addresses. To save one, type it
+in the address field and click **Save to My addresses**.
 
 ## Reading a route
 
@@ -49,7 +55,9 @@ recommended.
 The routes are grouped:
 
 - **Swap here** — the route is signed from your wallet in CoinMan, after the
-  contract is checked and the transaction simulated. Button **Swap**.
+  contract is checked and the transaction simulated. Button **Swap**. Swaps
+  within Starknet (AVNU, Fibrous) are signed in OneKey — see
+  [Wallets → OneKey](08-wallets.md#onekey).
 - **Send from your own wallet** — for coins without a wallet connection (BTC,
   DASH, ZEC, LTC, DOGE, BCH, XRP): you send them to the network's vault with
   the memo shown. Button **Deposit** — see below.
@@ -103,6 +111,23 @@ transaction (the vault, the memo and the change back to the same address;
 masternode collateral is never spent), shows it, checks it before and after
 signing and sends it only after you confirm.
 
+## Private swap
+
+**Private swap** under the addresses leaves only routes that hide which
+deposit paid for which payout. Today that is NEAR Intents (NEAR Confidential
+Intents).
+
+- It needs a NEAR Intents API key: get one at partners.near-intents.org and
+  paste it in the settings (**⚙**).
+- Hidden: the link between your deposit and the payout. Still public: the
+  deposit, the payout, its amount and the receiving address. Similar amounts
+  and times can still give the link away, so receive to a new address.
+- **Deposit** opens a panel. Type a refund address of your own wallet and
+  click **Get the deposit address**, then send exactly the amount shown,
+  before the time runs out and with the memo if there is one. The address is
+  for one swap: do not send to it twice.
+- A payout to the address you send from is refused: it would hide nothing.
+
 ## History
 
 **History** lists the swaps signed in CoinMan and the deposits you follow,
@@ -124,7 +149,7 @@ The **⚙** button opens the settings:
 - **The list of services** with their fees — untick a service to stop asking
   it.
 - **NEAR Intents API key** — a key from partners.near-intents.org lowers its
-  fee.
+  fee and is required for private swaps.
 
 ## Also check on their own sites
 

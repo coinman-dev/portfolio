@@ -32,6 +32,24 @@ Supported EVM networks: Ethereum, Arbitrum, Optimism, Polygon, BNB Chain,
 Base, Avalanche, Katana, Gnosis, Linea, Sonic, Unichain, zkSync, Scroll,
 Mantle and Blast. Each exchange or vault may support fewer.
 
+## OneKey
+
+OneKey offers only EVM networks through WalletConnect. **Exchange → OneKey**
+connects its other networks: Starknet, Solana, Tron, Bitcoin, Sui, TON,
+Aptos, Cardano, Cosmos Hub, Stellar and Algorand.
+
+1. Open the window and follow its steps: the CoinMan page is opened in the
+   browser inside the OneKey desktop app, and the pairing link is pasted there.
+2. Compare the check code in CoinMan and on the page, then approve the
+   connection in OneKey.
+3. In **Exchange → Wallet Connect**, the **OneKey Connect** section lists the
+   networks; click a network to use its address or to stop using it.
+
+Best Rate then fills in these addresses itself. Swaps within Starknet (AVNU,
+Fibrous) are signed in OneKey; for the other networks CoinMan uses the
+address only. Keep the page open in OneKey while you sign. **DISCONNECT**
+ends the connection on both sides.
+
 ## Dash Core
 
 **Exchange → Dash Core** connects the Dash Core wallet (Dash-Qt) on your

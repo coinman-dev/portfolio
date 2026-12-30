@@ -1,6 +1,6 @@
 # CoinMan Portfolio Tracker — user guide
 
-Version 0.9.5-beta. [Русская версия](../ru/README.md)
+Version 0.9.6-beta. [Русская версия](../ru/README.md)
 
 1. [What is CoinMan](01-overview.md) — what the program does, what stays on
    your computer and what goes online.
@@ -15,7 +15,7 @@ Version 0.9.5-beta. [Русская версия](../ru/README.md)
 6. [Settings and prices](06-settings-and-prices.md) — the Settings menu,
    CoinGecko and CoinMarketCap, the status bar.
 7. [Window tabs](07-window-tabs.md) — several modules open at once.
-8. [Wallets](08-wallets.md) — WalletConnect wallets and Dash Core.
+8. [Wallets](08-wallets.md) — WalletConnect wallets, OneKey and Dash Core.
 9. [Best Rate](09-best-rate.md) — comparing exchanges, swapping in the app,
    deposits from BTC, DASH and other coins.
 10. [Li-Fi, CoW Swap and Jumper](10-lifi-cowswap-jumper.md) — the exchange

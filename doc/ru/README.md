@@ -1,6 +1,6 @@
 # CoinMan Portfolio Tracker — руководство пользователя
 
-Версия 0.9.5-beta. [English version](../en/README.md)
+Версия 0.9.6-beta. [English version](../en/README.md)
 
 Портфель, меню и окна программы — на английском; модули Best Rate и Yearn
 Finance переключаются на русский кнопкой **RU / EN**. В тексте названия
@@ -18,7 +18,7 @@ Finance переключаются на русский кнопкой **RU / EN*
 6. [Настройки и цены](06-settings-and-prices.md) — меню Settings, CoinGecko и
    CoinMarketCap, строка состояния.
 7. [Вкладки окна](07-window-tabs.md) — несколько модулей одновременно.
-8. [Кошельки](08-wallets.md) — кошельки WalletConnect и Dash Core.
+8. [Кошельки](08-wallets.md) — кошельки WalletConnect, OneKey и Dash Core.
 9. [Best Rate](09-best-rate.md) — сравнение обменников, обмен в программе,
    депозиты из BTC, DASH и других монет.
 10. [Li-Fi, CoW Swap и Jumper](10-lifi-cowswap-jumper.md) — встроенные
