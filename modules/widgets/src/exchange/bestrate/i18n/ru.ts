@@ -384,6 +384,29 @@ export const RU: Record<string, string> = {
   '0–0.1% by route, read from each quote — site': '0–0,1% в зависимости от маршрута, берётся из котировки — на сайте',
   'swaps within Solana only': 'только обмены внутри Solana',
   'swaps within Sui only': 'только обмены внутри Sui',
+  'swaps within Starknet only': 'только обмены внутри Starknet',
+  'used for Starknet routes only': 'используется только для маршрутов со Starknet',
+  'used for Starknet and TON routes only': 'используется только для маршрутов со Starknet и TON',
+  'Fibrous router fee is {pct}% — not used': 'Комиссия роутера Fibrous {pct}% — не используется',
+  'Fibrous router fee (taken on-chain)': 'Комиссия роутера Fibrous (берётся в сети)',
+  'Fibrous returned {count} calls; expected an approval and a swap': 'Fibrous вернул {count} вызовов; ожидались разрешение и обмен',
+  'Fibrous added an unexpected call': 'Fibrous добавил лишний вызов',
+  "The approval is not to Fibrous' router": 'Разрешение выдаётся не роутеру Fibrous',
+  "The swap does not go to Fibrous' router": 'Обмен идёт не через роутер Fibrous',
+  'Fibrous swap data is too short': 'Данные обмена Fibrous слишком короткие',
+  'Fibrous has no route for this amount right now': 'У Fibrous сейчас нет маршрута для этой суммы',
+  'Fibrous swap data is not readable': 'Данные обмена Fibrous не читаются',
+  "✓ Fibrous' router; every call checked": '✓ роутер Fibrous; каждый вызов проверен',
+  'Ekubo pools ({splits} splits, up to {hops} hops)': 'пулы Ekubo ({splits} частей, до {hops} шагов)',
+  "0.15% router fee, read from Fibrous' router and taken off its quotes; within Starknet only — swap here through OneKey": '0,15% — комиссия роутера, читается из контракта Fibrous и вычитается из котировок; только внутри Starknet — обмен здесь через OneKey',
+  'none (pool fees are in the price); within Starknet only — site': 'нет (комиссии пулов уже в цене); только внутри Starknet — на сайте',
+  'Layerswap fee and network costs': 'комиссия Layerswap и расходы сети',
+  'Rhino.fi fee': 'комиссия Rhino.fi',
+  'network costs': 'расходы сети',
+  'about 0.06%, read from each quote; Starknet and TON routes — site': 'около 0,06%, берётся из каждой котировки; маршруты со Starknet и TON — на сайте',
+  '0.07% + network costs, read from each quote; Starknet routes — site': '0,07% + расходы сети, берётся из каждой котировки; маршруты со Starknet — на сайте',
+  '0.1%, read from each quote; within Starknet only — swap here through OneKey':
+    '0,1%, берётся из каждой котировки; только внутри Starknet — обмен здесь через OneKey',
   'With the memo (MemoData)': 'С memo (поле MemoData)',
   'Without it {provider} cannot tell what to do and refunds the deposit minus fees. Put it in the memo field of your XRP wallet (for example Xaman); no destination tag.':
     'Без него {provider} не поймёт, что делать, и вернёт депозит за вычетом комиссий. Вставьте его в поле memo своего XRP-кошелька (например, Xaman); тег назначения не нужен.',
@@ -438,4 +461,148 @@ export const RU: Record<string, string> = {
   'Enter the wallet password': 'Введите пароль кошелька',
   'Dash Core could not sign every input: {error}': 'Dash Core не смог подписать все входы: {error}',
   'The network would reject it: {error}': 'Сеть её не примет: {error}',
+
+  // ---------- Starknet through OneKey ----------
+  'Starknet nodes do not answer: {error}': 'Узлы Starknet не отвечают: {error}',
+  'AVNU returned {count} calls; expected an approval and a swap':
+    'AVNU вернул вызовов: {count}; ожидались разрешение и обмен',
+  'AVNU added an unexpected call': 'AVNU добавил неожиданный вызов',
+  "The approval is not to AVNU's exchange contract": 'Разрешение выдаётся не контракту обмена AVNU',
+  'The approval is not exactly the amount': 'Разрешение не равно сумме обмена',
+  "The swap does not go to AVNU's exchange contract": 'Обмен идёт не через контракт обмена AVNU',
+  'Unexpected AVNU entry point {name}': 'Неожиданная функция AVNU: {name}',
+  'AVNU swap data is too short': 'Данные обмена AVNU слишком короткие',
+  'The swap sells another token or amount': 'Обмен продаёт другой токен или другую сумму',
+  'The swap buys another token': 'Обмен покупает другой токен',
+  'The swap expects another amount than quoted': 'Обмен рассчитан на другую сумму, чем в котировке',
+  'The minimum received is outside your slippage': 'Минимум к получению выходит за ваше проскальзывание',
+  'The swap pays out to another account': 'Обмен выплачивает на другой счёт',
+  'The swap carries an integrator fee': 'В обмен заложена комиссия интегратора',
+  'AVNU has no route for this amount right now': 'У AVNU сейчас нет маршрута для этой суммы',
+  'AVNU built the swap for another network': 'AVNU собрал обмен для другой сети',
+  'OneKey is not connected: Exchange → Connect wallet → OneKey.':
+    'OneKey не подключён: Exchange → Connect wallet → OneKey.',
+  'The wallet has {spare} {symbol} left for the network fee; about {needed} is needed.':
+    'На комиссию сети в кошельке остаётся {spare} {symbol}; нужно около {needed}.',
+  'The transaction reverted on Starknet: {reason}': 'Транзакция отменена сетью Starknet: {reason}',
+  'Cancelled in OneKey. Nothing was sent.': 'Отменено в OneKey. Ничего не отправлено.',
+  'OneKey did not answer in 5 minutes — is the CoinMan tab open in its browser? Nothing was sent.':
+    'OneKey не ответил за 5 минут — открыта ли вкладка CoinMan в его браузере? Ничего не отправлено.',
+  'OneKey account': 'Счёт OneKey',
+  'sends and receives': 'отправляет и получает',
+  "✓ AVNU's exchange contract; every call checked": '✓ контракт обмена AVNU; каждый вызов проверен',
+  'Approve exactly the amount and swap — one transaction in OneKey':
+    'Разрешение ровно на сумму и обмен — одна транзакция в OneKey',
+  'Swap — one transaction in OneKey': 'Обмен — одна транзакция в OneKey',
+  'confirm in OneKey…': 'подтвердите в OneKey…',
+  'Simulated from your account: you receive {amount} {symbol}.':
+    'Симуляция с вашего счёта: вы получите {amount} {symbol}.',
+  'Simulated from your account: the swap goes through.': 'Симуляция с вашего счёта: обмен проходит.',
+  'Your Starknet account is not deployed yet: OneKey deploys it with this first transaction, so it cannot be simulated here. OneKey shows the transaction before you confirm.':
+    'Ваш счёт Starknet ещё не развёрнут: OneKey развернёт его этой первой транзакцией, поэтому здесь её не просимулировать. OneKey покажет транзакцию перед подтверждением.',
+  'The Starknet nodes did not run the simulation ({error}); OneKey shows the transaction before you confirm.':
+    'Узлы Starknet не выполнили симуляцию ({error}); OneKey покажет транзакцию перед подтверждением.',
+  'The CoinMan tab in OneKey does not answer. Open OneKey and its browser tab with the CoinMan page before you swap.':
+    'Вкладка CoinMan в OneKey не отвечает. Перед обменом откройте OneKey и вкладку браузера со страницей CoinMan.',
+  'Open OneKey': 'Открыть OneKey',
+  'Check the transaction in OneKey and confirm it there.': 'Проверьте транзакцию в OneKey и подтвердите её там.',
+  'Sent. Waiting for Starknet to include it… You can close this window; the history follows it.':
+    'Отправлено. Ждём включения в блок Starknet… Окно можно закрыть: история проследит за транзакцией.',
+  'Done — the swap went through.': 'Готово — обмен прошёл.',
+  'Swap in OneKey': 'Обменять в OneKey',
+  'connect OneKey first: Exchange → Connect wallet → OneKey': 'сначала подключите OneKey: Exchange → Connect wallet → OneKey',
+  'the Starknet address above is not your OneKey account': 'адрес Starknet выше — не ваш счёт OneKey',
+  'Keeps 1 {symbol} for the network fee': 'Оставляет 1 {symbol} на комиссию сети',
+  'Connect OneKey': 'Подключить OneKey',
+  'EVM networks': 'сети EVM',
+  'No wallets connected yet.': 'Кошельки ещё не подключены.',
+  'Add or manage wallets…': 'Добавить или настроить кошельки…',
+  'Connect a wallet…': 'Подключить кошелёк…',
+  'other networks from the OneKey app': 'другие сети из программы OneKey',
+  'Connect OneKey…': 'Подключить OneKey…',
+  'OneKey is not connected now — saved addresses only.': 'OneKey сейчас не подключён — только сохранённые адреса.',
+  'Connect is off until OneKey has the new CoinMan page: reload the CoinMan tab in OneKey.': '«Подключить» не работает, пока в OneKey старая страница CoinMan: перезагрузите вкладку CoinMan в OneKey.',
+  'Used in the app — click to enter another address instead': 'Используется в программе — нажмите, чтобы ввести другой адрес',
+  'Click to use this address in the app': 'Нажмите, чтобы использовать этот адрес в программе',
+  'Ask OneKey for the address': 'Запросить адрес у OneKey',
+  'Confirm in OneKey…': 'Подтвердите в OneKey…',
+  'Connect': 'Подключить',
+  'to your wallet': 'на ваш кошелёк',
+  'to your Dash Core address': 'на ваш адрес в Dash Core',
+  'Or pick an address of your Dash Core wallet: the wallet button above.': 'Или выберите адрес своего кошелька Dash Core: кнопка кошелька вверху.',
+  'DASH from your Dash-Qt wallets': 'DASH из ваших кошельков Dash-Qt',
+  'Connect Dash Core…': 'Подключить Dash Core…',
+  '{count} more addresses (fewer coins) are not listed.': 'Ещё {count} адресов (с меньшими суммами) не показаны.',
+  'No ordinary (X…) addresses in the open wallets.': 'В открытых кошельках нет обычных адресов (X…).',
+  'Dash Core is not connected: Exchange → Connect wallet → Dash Core.': 'Dash Core не подключён: Exchange → Connect wallet → Dash Core.',
+  'Dash Core does not answer: start Dash-Qt and wait until it is synchronised.': 'Dash Core не отвечает: запустите Dash-Qt и дождитесь синхронизации.',
+  'to your OneKey {network} address': 'на ваш адрес {network} в OneKey',
+  'Use the OneKey address': 'Взять адрес из OneKey',
+  '— it fills in your addresses.': '— он подставит ваши адреса.',
+  'Reload the CoinMan tab in OneKey first': 'Сначала перезагрузите вкладку CoinMan в OneKey',
+  'Get the {network} address from OneKey': 'Взять адрес {network} из OneKey',
+  'My addresses': 'Мои адреса',
+  'OneKey does not give these to apps: copy the address from OneKey (Receive) and save it here once.':
+    'OneKey не отдаёт эти адреса программам: скопируйте адрес в OneKey («Получить») и один раз сохраните его здесь.',
+  'Remove this address from the list': 'Убрать адрес из списка',
+  'Your {name} address': 'Ваш адрес {name}',
+  'Name (optional), e.g. OneKey': 'Название (необязательно), например OneKey',
+  'Save and use': 'Сохранить и использовать',
+  'Add an address…': 'Добавить адрес…',
+  'Pick a network.': 'Выберите сеть.',
+  'to your saved {network} address': 'на ваш сохранённый адрес {network}',
+  'Save to My addresses': 'Сохранить в «Мои адреса»',
+  '— then pick it under the wallet button above.': '— потом он выбирается кнопкой кошелька вверху.',
+  'Or keep your {name} addresses under the wallet button above (My addresses).':
+    'Или сохраните свои адреса {name} под кнопкой кошелька вверху («Мои адреса»).',
+  // Private swap (NEAR Confidential Intents)
+  'Private swap: the swap runs inside NEAR Intents, so the chain does not link your deposit to the payout. The payout itself, its amount and the receiving address are public.':
+    'Приватный обмен: обмен идёт внутри NEAR Intents, поэтому в блокчейне не видно, какой депозит оплатил какую выплату. Сама выплата, её сумма и адрес получателя публичны.',
+  'You receive at': 'Получение на',
+  'Refund address on {chain}': 'Адрес возврата в {chain}',
+  'Your {name} address — the deposit comes back here if the swap fails':
+    'Ваш адрес {name} — депозит вернётся сюда, если обмен не пройдёт',
+  'Use an address of your own wallet, not an exchange account.':
+    'Укажите адрес своего кошелька, а не счёта на бирже.',
+  'The payout goes to the same address you send from: a private swap hides nothing then. Receive to another address of yours.':
+    'Выплата идёт на тот же адрес, с которого вы отправляете: тогда приватный обмен ничего не скрывает. Получайте на другой свой адрес.',
+  'Asking NEAR Intents for a deposit address…': 'Запрашиваю у NEAR Intents адрес депозита…',
+  'To the one-time deposit address': 'На одноразовый адрес депозита',
+  'made for this swap only; do not send to it twice':
+    'создан только для этого обмена; не отправляйте на него дважды',
+  'With the memo': 'С memo',
+  'Without the memo the deposit is lost.': 'Без memo депозит потеряется.',
+  'then about {time} to arrive': 'затем около {time} до поступления',
+  'Refunds go to': 'Возврат на',
+  'After sending: your transaction ID (optional)':
+    'После отправки: ID вашей транзакции (необязательно)',
+  'speeds the swap up; without it NEAR Intents waits for the deposit to show':
+    'ускоряет обмен; без него NEAR Intents ждёт, пока депозит появится',
+  'NEAR Intents refunded the deposit to the refund address.':
+    'NEAR Intents вернул депозит на адрес возврата.',
+  'The swap failed{detail}.': 'Обмен не удался{detail}.',
+  'Get the deposit address': 'Получить адрес депозита',
+  'Private swap': 'Приватный обмен',
+  'only routes that hide which deposit paid for which payout':
+    'только маршруты, скрывающие, какой депозит оплатил какую выплату',
+  'NEAR Confidential Intents: solvers settle inside NEAR, so on-chain nobody can tie your deposit to your payout. Your deposit, the payout, its amount and the receiver stay public — use a fresh receiver address.':
+    'NEAR Confidential Intents: решатели рассчитываются внутри NEAR, поэтому в блокчейне никто не свяжет ваш депозит с выплатой. Депозит, выплата, её сумма и получатель остаются публичными — получайте на новый адрес.',
+  'Private quotes need a NEAR Intents API key (free): get it at':
+    'Для приватных котировок нужен API-ключ NEAR Intents (бесплатный): получите его на',
+  'and paste it in the settings (gear) → NEAR Intents API key.':
+    'и вставьте в настройках (шестерёнка) → «API-ключ NEAR Intents».',
+  'no wallet connection: send to the deposit address shown, from any wallet':
+    'без подключения кошелька: отправьте на показанный адрес депозита с любого кошелька',
+  'Nobody on-chain can tie your deposit to your payout':
+    'В блокчейне никто не свяжет ваш депозит с выплатой',
+  'Private': 'Приватный',
+  'private swaps need a NEAR Intents API key: Best Rate settings (gear)':
+    'для приватного обмена нужен API-ключ NEAR Intents: настройки Best Rate (шестерёнка)',
+  'NEAR Intents solvers, confidential': 'решатели NEAR Intents, конфиденциально',
+  'enter the receiver address': 'введите адрес получателя',
+  'less than the quoted amount arrived': 'пришло меньше, чем в котировке',
+  'no private swaps': 'нет приватных обменов',
+  'deposit address': 'адрес депозита',
+  'NEAR Intents did not accept the API key: check it in Best Rate settings (gear)':
+    'NEAR Intents не принял API-ключ: проверьте его в настройках Best Rate (шестерёнка)',
 };

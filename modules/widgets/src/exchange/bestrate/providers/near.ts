@@ -1,7 +1,7 @@
 import { NoRoute, Provider, QuoteRequest } from '../types';
-import { getJson, isNativeToken, receiverOf, senderOf } from './common';
+import { getJson, isNativeToken, receiverOf, sameAddress, senderOf } from './common';
 import { tr } from '../i18n';
-import { BCH_CHAIN_ID, DASH_CHAIN_ID, DOGE_CHAIN_ID, LTC_CHAIN_ID, XRP_CHAIN_ID, isStable } from '../catalog';
+import { BCH_CHAIN_ID, DASH_CHAIN_ID, DOGE_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID, TON_CHAIN_ID, XRP_CHAIN_ID, isStable } from '../catalog';
 
 /**
  * NEAR Intents' 1Click API: solvers compete to fill; funds go to a one-time
@@ -37,7 +37,72 @@ const BLOCKCHAINS: Record<number, string> = {
   [BCH_CHAIN_ID]: 'bch',
   [XRP_CHAIN_ID]: 'xrp',
   9270000000000000: 'sui',
+  [STARKNET_CHAIN_ID]: 'starknet',
+  [TON_CHAIN_ID]: 'ton',
 };
+
+/**
+ * 1Click blockchain code → the network name near.com uses in its links
+ * (near.com/swap?from=SYMBOL:network&to=…). near-intents.org moved there and
+ * closes on 30 June 2026.
+ */
+const NEAR_COM_NETWORKS: Record<string, string> = {
+  eth: 'eth',
+  arb: 'arbitrum',
+  base: 'base',
+  bsc: 'bsc',
+  pol: 'polygon',
+  op: 'optimism',
+  avax: 'avalanche',
+  gnosis: 'gnosis',
+  bera: 'berachain',
+  monad: 'monad',
+  xlayer: 'layerx',
+  plasma: 'plasma',
+  scroll: 'scroll',
+  hood: 'hood',
+  tron: 'tron',
+  sol: 'solana',
+  btc: 'bitcoin',
+  zec: 'zcash',
+  dash: 'dash',
+  ltc: 'litecoin',
+  doge: 'dogecoin',
+  bch: 'bitcoincash',
+  xrp: 'xrpledger',
+  sui: 'sui',
+  starknet: 'starknet',
+  ton: 'ton',
+};
+
+/** near.com's symbol for a 1Click token: the few that differ are renamed. */
+function nearComSymbol(token: { symbol: string; blockchain: string }): string {
+  const symbol = token.symbol.replace(/_?\(DEPRECATED\)$/, '');
+  if (symbol === 'WETH' && ['eth', 'arb', 'gnosis'].includes(token.blockchain)) return 'wETH';
+  if (symbol === 'USDT0' && token.blockchain === 'arb') return 'USDT';
+  return symbol;
+}
+
+/**
+ * near.com's swap page with the pair chosen (the plain page when a side has
+ * no link name). It is behind a sign-in that drops the query of a direct
+ * /swap link, so the link goes through /login?redirect=…: near.com goes on
+ * to that page with its query after the sign-in, and at once when signed in.
+ */
+function nearComUrl(from: any, to: any): string {
+  const side = (t: any) => (NEAR_COM_NETWORKS[t.blockchain] ? `${nearComSymbol(t)}:${NEAR_COM_NETWORKS[t.blockchain]}` : null);
+  const [a, b] = [side(from), side(to)];
+  const swap = a && b ? `/swap?${new URLSearchParams({ from: a, to: b })}` : '/swap';
+  return `https://near.com/login?${new URLSearchParams({ redirect: swap })}`;
+}
+
+/**
+ * 1Click refuses the usual EVM stand-in (0x…dEaD, a burn address) as
+ * recipient or refund address; quotes without a wallet use this one instead.
+ */
+const EVM_BURN = '0x000000000000000000000000000000000000dead';
+const EVM_STAND_IN = '0x1111111111111111111111111111111111111111';
+const usable = (address: string) => (address.toLowerCase() === EVM_BURN ? EVM_STAND_IN : address);
 
 let tokens: Promise<any[]> | null = null;
 
@@ -51,21 +116,25 @@ function oneClickTokens(): Promise<any[]> {
   return tokens;
 }
 
-async function assetOf(req: QuoteRequest, side: 'from' | 'to'): Promise<string> {
+async function assetOf(req: QuoteRequest, side: 'from' | 'to'): Promise<any> {
   const chain = side === 'from' ? req.fromChain : req.toChain;
   const token = side === 'from' ? req.fromToken : req.toToken;
   const code = BLOCKCHAINS[chain.id];
   if (!code) throw new NoRoute(tr('{chain} is not supported', { chain: chain.name }));
   const list = await oneClickTokens();
   const native = isNativeToken(chain, token);
+  // Starknet addresses are written with and without leading zeros, TON ones in several forms.
+  const same = (a: string, b: string) =>
+    chain.type === 'STARKNET' || chain.type === 'TON' ? sameAddress(chain, a, b) : a.toLowerCase() === b.toLowerCase();
   const match = list.find((t) =>
     t.blockchain === code &&
     (native
-      ? !t.contractAddress && t.symbol === chain.nativeSymbol
-      : (t.contractAddress ?? '').toLowerCase() === token.address.toLowerCase())
+      ? // 1Click lists TON's coin under its new name, Gram.
+        !t.contractAddress && (t.symbol === chain.nativeSymbol || chain.type === 'TON')
+      : !!t.contractAddress && same(t.contractAddress, token.address))
   );
   if (!match) throw new NoRoute(tr('{symbol} on {chain} is not supported', { symbol: token.symbol, chain: chain.name }));
-  return match.assetId;
+  return match;
 }
 
 export function nearFeePct(req: QuoteRequest): number {
@@ -74,42 +143,76 @@ export function nearFeePct(req: QuoteRequest): number {
   return (isStable(req.fromToken) && isStable(req.toToken) ? 0.01 : 0.2) + protocol;
 }
 
+/**
+ * Confidential Intents: the swap runs on NEAR's private shard, so the chain
+ * does not link the deposit to the payout. 1Click asks for a partner key.
+ */
+export const NEAR_CONFIDENTIALITY = 'advanced';
+
+interface OneClickOptions {
+  /** false: a real quote with a deposit address that is good until its deadline. */
+  dry: boolean;
+  /** Where the deposit goes back if the swap fails (a real address for a real quote). */
+  refundTo: string;
+  recipient: string;
+}
+
+async function oneClickQuote(req: QuoteRequest, opts: OneClickOptions, signal: AbortSignal) {
+  const [origin, destination] = await Promise.all([assetOf(req, 'from'), assetOf(req, 'to')]);
+  if (req.privateSwap && !req.nearApiKey) {
+    throw new NoRoute('private swaps need a NEAR Intents API key: Best Rate settings (gear)');
+  }
+  const body = await getJson(`${ONE_CLICK}/quote`, {
+    method: 'POST',
+    signal,
+    headers: {
+      'content-type': 'application/json',
+      ...(req.nearApiKey ? { 'x-api-key': req.nearApiKey } : {}),
+    },
+    body: JSON.stringify({
+      dry: opts.dry,
+      swapType: 'EXACT_INPUT',
+      slippageTolerance: req.slippageBps,
+      originAsset: origin.assetId,
+      depositType: 'ORIGIN_CHAIN',
+      destinationAsset: destination.assetId,
+      amount: req.amount.toString(),
+      refundTo: opts.refundTo,
+      refundType: 'ORIGIN_CHAIN',
+      recipient: opts.recipient,
+      recipientType: 'DESTINATION_CHAIN',
+      deadline: new Date(Date.now() + 30 * 60_000).toISOString(),
+      ...(req.privateSwap ? { confidentiality: NEAR_CONFIDENTIALITY } : {}),
+    }),
+  }).catch((err) => {
+    // 1Click answers a wrong key with "Invalid token" (it means the key, not a coin).
+    if (req.nearApiKey && /invalid token|unauthori[sz]ed|authentication/i.test(String(err?.message))) {
+      throw new NoRoute('NEAR Intents did not accept the API key: check it in Best Rate settings (gear)');
+    }
+    throw err;
+  });
+  const quote = body.quote;
+  if (!quote?.amountOut) throw new NoRoute(body.message ?? 'no quote');
+  return { body, quote, origin, destination };
+}
+
 export const nearProvider: Provider = {
   id: 'near',
   name: 'NEAR Intents',
+  private: true,
   async quote(req, signal) {
-    const [originAsset, destinationAsset] = await Promise.all([assetOf(req, 'from'), assetOf(req, 'to')]);
-    const body = await getJson(`${ONE_CLICK}/quote`, {
-      method: 'POST',
-      signal,
-      headers: {
-        'content-type': 'application/json',
-        ...(req.nearApiKey ? { 'x-api-key': req.nearApiKey } : {}),
-      },
-      body: JSON.stringify({
-        dry: true,
-        swapType: 'EXACT_INPUT',
-        slippageTolerance: req.slippageBps,
-        originAsset,
-        depositType: 'ORIGIN_CHAIN',
-        destinationAsset,
-        amount: req.amount.toString(),
-        refundTo: senderOf(req),
-        refundType: 'ORIGIN_CHAIN',
-        recipient: receiverOf(req),
-        recipientType: 'DESTINATION_CHAIN',
-        deadline: new Date(Date.now() + 30 * 60_000).toISOString(),
-      }),
-    });
-    const quote = body.quote;
-    if (!quote?.amountOut) throw new NoRoute(body.message ?? 'no quote');
+    const { body, quote, origin, destination } = await oneClickQuote(
+      req,
+      { dry: true, refundTo: usable(senderOf(req)), recipient: usable(receiverOf(req)) },
+      signal
+    );
     const feePct = nearFeePct(req);
     return [
       {
         id: `near:${body.correlationId ?? 'quote'}`,
         provider: 'near',
-        providerName: 'NEAR Intents',
-        via: tr('NEAR Intents solvers'),
+        providerName: req.privateSwap ? 'NEAR Confidential' : 'NEAR Intents',
+        via: req.privateSwap ? tr('NEAR Intents solvers, confidential') : tr('NEAR Intents solvers'),
         toAmount: BigInt(quote.amountOut),
         toAmountMin: quote.minAmountOut ? BigInt(quote.minAmountOut) : undefined,
         toUSD: Number(quote.amountOutUsd) || 0,
@@ -121,8 +224,69 @@ export const nearProvider: Provider = {
         fees: [],
         durationSec: quote.timeEstimate,
         reliability: 2,
-        site: { name: 'near-intents.org', url: 'https://near-intents.org/' },
+        private: !!req.privateSwap,
+        site: { name: 'near.com', url: nearComUrl(origin, destination) },
       },
     ];
   },
 };
+
+/** A real 1Click deposit: send exactly `amountIn` of the input to `address` (with `memo`) before `deadline`. */
+export interface NearDeposit {
+  address: string;
+  memo?: string;
+  amountIn: bigint;
+  amountOut: bigint;
+  minAmountOut: bigint;
+  /** ms since epoch: after it the address stops taking deposits. */
+  deadline: number;
+  timeEstimate?: number;
+  correlationId?: string;
+}
+
+/**
+ * Asks 1Click for a deposit address for this request, refunds to `refundTo`.
+ * Every address is checked by the caller first: a wrong one loses the coins.
+ */
+export async function nearDeposit(req: QuoteRequest, refundTo: string, signal: AbortSignal): Promise<NearDeposit> {
+  if (!req.toAddress) throw new NoRoute('enter the receiver address');
+  const { body, quote } = await oneClickQuote(req, { dry: false, refundTo, recipient: req.toAddress }, signal);
+  if (!quote.depositAddress) throw new NoRoute(body.message ?? 'no deposit address in the answer');
+  return {
+    address: quote.depositAddress,
+    memo: quote.depositMemo || undefined,
+    amountIn: BigInt(quote.amountIn ?? req.amount),
+    amountOut: BigInt(quote.amountOut),
+    minAmountOut: BigInt(quote.minAmountOut ?? quote.amountOut),
+    deadline: Date.parse(quote.deadline ?? '') || Date.now() + 30 * 60_000,
+    timeEstimate: quote.timeEstimate,
+    correlationId: body.correlationId,
+  };
+}
+
+/**
+ * The key from the settings, for status checks of swaps made earlier (a
+ * confidential swap's status is shown only to the key that made it). Kept in
+ * memory, never written to the history.
+ */
+let currentKey: string | undefined;
+export function setNearApiKey(key: string | undefined): void {
+  currentKey = key?.trim() || undefined;
+}
+const keyHeader = (): Record<string, string> => (currentKey ? { 'x-api-key': currentKey } : {});
+
+/** Tells 1Click the deposit went out: optional, speeds the swap up. */
+export async function nearSubmitDeposit(depositAddress: string, txHash: string, memo?: string): Promise<void> {
+  await fetch(`${ONE_CLICK}/deposit/submit`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...keyHeader() },
+    body: JSON.stringify({ txHash, depositAddress, ...(memo ? { memo } : {}) }),
+  }).catch(() => undefined);
+}
+
+/** 1Click's status of a deposit address. */
+export async function nearStatus(depositAddress: string, memo: string | undefined, signal: AbortSignal) {
+  const query = new URLSearchParams({ depositAddress, ...(memo ? { depositMemo: memo } : {}) });
+  const body = await getJson(`${ONE_CLICK}/status?${query}`, { signal, headers: keyHeader() });
+  return { status: String(body.status ?? ''), details: body.swapDetails };
+}

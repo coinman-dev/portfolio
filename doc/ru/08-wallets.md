@@ -34,6 +34,25 @@ EVM-сети, Tron и Solana подключаются отдельно. OneKey �
 Base, Avalanche, Katana, Gnosis, Linea, Sonic, Unichain, zkSync, Scroll,
 Mantle и Blast. Отдельный обменник или хранилище может поддерживать меньше.
 
+## OneKey
+
+Через WalletConnect OneKey отдаёт только EVM-сети. **Exchange → OneKey**
+подключает остальные его сети: Starknet, Solana, Tron, Bitcoin, Sui, TON,
+Aptos, Cardano, Cosmos Hub, Stellar и Algorand.
+
+1. Откройте окно и следуйте его шагам: страница CoinMan открывается в
+   браузере внутри настольного приложения OneKey, туда вставляется ссылка
+   подключения.
+2. Сравните проверочный код в CoinMan и на странице и одобрите подключение
+   в OneKey.
+3. В **Exchange → Wallet Connect** в разделе **OneKey Connect** перечислены
+   сети; нажмите на сеть, чтобы использовать её адрес или перестать.
+
+После этого Best Rate сам подставляет эти адреса. Обмены внутри Starknet
+(AVNU, Fibrous) подписываются в OneKey; для остальных сетей CoinMan
+использует только адрес. Пока подписываете, держите страницу в OneKey
+открытой. **DISCONNECT** завершает подключение с обеих сторон.
+
 ## Dash Core
 
 **Exchange → Dash Core** подключает кошелёк Dash Core (Dash-Qt) на вашем

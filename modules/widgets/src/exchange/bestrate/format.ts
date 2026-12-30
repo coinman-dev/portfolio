@@ -1,4 +1,5 @@
 import { isAddress } from 'viem';
+import { tonAccount } from './catalog';
 import { BrChain, ChainType } from './types';
 import { tr } from './i18n';
 
@@ -68,6 +69,11 @@ const ADDRESS_PATTERNS: Record<ChainType, RegExp> = {
   MVM: /^0x[0-9a-fA-F]{64}$/,
   // Classic address; an X-address or a destination tag cannot go into a swap memo.
   XRPL: /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/,
+  // A field element: wallets write 64 hex digits, some drop leading zeros. Longer
+  // than an EVM address, so the two cannot be mixed up.
+  STARKNET: /^0x[0-9a-fA-F]{50,64}$/,
+  // Mainnet user-friendly form (EQ… bounceable, UQ… non-bounceable) or raw 0:<hex>.
+  TON: /^((EQ|UQ)[A-Za-z0-9_-]{46}|0:[0-9a-fA-F]{64})$/,
 };
 
 /** UTXO chains each have their own format; the family pattern above is Bitcoin's. */
@@ -93,6 +99,8 @@ export const addressKey = (chain: BrChain): string =>
 export function isAddressFor(chain: BrChain, address: string): boolean {
   const value = address.trim();
   if (chain.type === 'EVM') return isAddress(value);
+  // The checksum of a TON address is checked too.
+  if (chain.type === 'TON') return ADDRESS_PATTERNS.TON.test(value) && tonAccount(value) !== null;
   return (UTXO_PATTERNS[addressKey(chain)] ?? ADDRESS_PATTERNS[chain.type]).test(value);
 }
 
@@ -103,6 +111,8 @@ export const FAMILY_NAMES: Record<ChainType, string> = {
   UTXO: 'Bitcoin',
   MVM: 'Sui',
   XRPL: 'XRP',
+  STARKNET: 'Starknet',
+  TON: 'TON',
 };
 
 /** "Dash address", "Solana address": UTXO chains by their own name. */

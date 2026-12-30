@@ -5,6 +5,8 @@ import { ProviderId, QuoteRequest } from './types';
 import { ExecPlan, StatusRef } from './execute/plan';
 import { RunProgress, RunStep } from './execute/run';
 import { watchDelivery } from './execute/status';
+import { readableReason, starknetTxState } from './execute/starknet';
+import { STARKNET_CHAIN_ID } from './catalog';
 
 /**
  * Swaps sent from Best Rate, stored in data/exchange-history.json (newest
@@ -33,7 +35,7 @@ export interface SwapRecord {
   };
   user: string;
   receiver: string;
-  txs: { step: RunStep; hash: string }[];
+  txs: { step: RunStep | 'deposit'; hash: string }[];
   /** Source chain explorer, for transaction links. */
   explorer?: string;
   statusRef: StatusRef;
@@ -177,6 +179,8 @@ export function recordDeposit(input: {
   min: bigint;
   hash: string;
   statusRef: StatusRef;
+  /** 'deposit': `hash` is the deposit address (sent by hand, no transaction ID given). */
+  step?: 'swap' | 'deposit';
 }): SwapRecord {
   const { req } = input;
   const record: SwapRecord = {
@@ -206,9 +210,61 @@ export function recordDeposit(input: {
     // Sent from the user's own wallet, outside the app: no sender to show.
     user: '',
     receiver: req.toAddress ?? '',
-    txs: [{ step: 'swap', hash: input.hash }],
+    txs: [{ step: input.step ?? 'swap', hash: input.hash }],
     explorer: req.fromChain.explorer,
     statusRef: input.statusRef,
+    status: 'pending',
+  };
+  void saveRecord(record);
+  return record;
+}
+
+/**
+ * A swap within Starknet signed through OneKey: written down once OneKey
+ * returns the transaction (approval and swap go out together), then updated
+ * with its outcome.
+ */
+export function recordStarknetSwap(input: {
+  provider: ProviderId;
+  providerName: string;
+  via: string;
+  req: QuoteRequest;
+  account: string;
+  amount: bigint;
+  expected: bigint;
+  min: bigint;
+  hash: string;
+}): SwapRecord {
+  const { req } = input;
+  const record: SwapRecord = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    provider: input.provider,
+    providerName: input.providerName,
+    via: input.via,
+    from: {
+      chainId: req.fromChain.id,
+      chainName: req.fromChain.name,
+      symbol: req.fromToken.symbol,
+      address: req.fromToken.address,
+      decimals: req.fromToken.decimals,
+      amount: input.amount.toString(),
+    },
+    to: {
+      chainId: req.toChain.id,
+      chainName: req.toChain.name,
+      symbol: req.toToken.symbol,
+      address: req.toToken.address,
+      decimals: req.toToken.decimals,
+      expected: input.expected.toString(),
+      min: input.min.toString(),
+    },
+    user: input.account,
+    receiver: input.account,
+    txs: [{ step: 'swap', hash: input.hash }],
+    explorer: req.fromChain.explorer,
+    statusRef: { kind: 'none' },
     status: 'pending',
   };
   void saveRecord(record);
@@ -227,7 +283,7 @@ export async function resumePending(signal: AbortSignal): Promise<void> {
   const records = await loadHistory();
   for (const record of records) {
     if (resuming.has(record.id)) continue;
-    const swap = record.txs.find((tx) => tx.step === 'swap');
+    const swap = record.txs.find((tx) => tx.step === 'swap' || tx.step === 'deposit');
     if (record.status === 'sending' && !swap) {
       if (Date.now() - record.createdAt > ABANDONED_MS) {
         void saveRecord({ ...record, status: 'cancelled', detail: 'the swap itself was never sent' });
@@ -242,6 +298,16 @@ export async function resumePending(signal: AbortSignal): Promise<void> {
 
 async function follow(record: SwapRecord, hash: string, signal: AbortSignal): Promise<void> {
   try {
+    if (record.from.chainId === STARKNET_CHAIN_ID) {
+      const result = await starknetTxState(hash, signal);
+      if (result.state === 'pending') return;
+      await saveRecord({
+        ...record,
+        status: result.state,
+        detail: result.state === 'failed' ? readableReason(result.reason) : undefined,
+      });
+      return;
+    }
     if (record.statusRef.kind === 'none') {
       // Same-chain swap: its receipt is the whole story.
       const receipt = await getTransactionReceipt(wagmiConfig, {

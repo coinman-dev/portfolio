@@ -1,5 +1,5 @@
 import { FeeLine, NoRoute, Provider, QuoteRequest, RouteQuote } from '../types';
-import { amountUSD, getJson, isNativeToken, receiverOf, reliabilityOf, senderOf } from './common';
+import { amountUSD, getJson, isNativeToken, receiverOf, reliabilityOf, senderOf, refuseStarknet } from './common';
 import { tr } from '../i18n';
 
 /**
@@ -45,6 +45,7 @@ export const socketProvider: Provider = {
   id: 'socket',
   name: 'Socket',
   async quote(req, signal) {
+    refuseStarknet(req);
     const body = await getJson(socketQuoteUrl(req, senderOf(req), receiverOf(req)), { signal });
     if (!body.success) throw new NoRoute(body.message ?? 'no route');
 

@@ -1,6 +1,7 @@
 import { StatusRef } from './plan';
 import { thorlikeConfig, thorlikeTxStatus } from '../providers/thorlike';
 import { acrossStatusUrl } from '../providers/across';
+import { nearStatus } from '../providers/near';
 import { tr } from '../i18n';
 
 export type DeliveryState = 'pending' | 'done' | 'refunded' | 'failed';
@@ -72,6 +73,15 @@ async function checkOnce(ref: StatusRef, hash: string, signal: AbortSignal): Pro
     case 'thorlike': {
       const cfg = thorlikeConfig(ref.provider);
       return cfg ? thorlikeTxStatus(cfg, hash, signal) : { state: 'pending' };
+    }
+    case 'near': {
+      const { status } = await nearStatus(ref.depositAddress, ref.depositMemo, signal);
+      if (status === 'SUCCESS') return { state: 'done' };
+      if (status === 'REFUNDED') return { state: 'refunded' };
+      if (status === 'FAILED') return { state: 'failed' };
+      // Less than the quoted amount arrived: 1Click waits, then refunds.
+      if (status === 'INCOMPLETE_DEPOSIT') return { state: 'pending', detail: tr('less than the quoted amount arrived') };
+      return { state: 'pending', detail: status.toLowerCase().replace(/_/g, ' ') };
     }
   }
 }

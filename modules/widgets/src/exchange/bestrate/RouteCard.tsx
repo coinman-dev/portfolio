@@ -66,6 +66,11 @@ export const RouteCard: React.FC<RouteCardProps> = ({
               {t(BADGE_LABELS[badge])}
             </span>
           ))}
+          {route.private && (
+            <span className="br-badge br-badge--private" title={t('Nobody on-chain can tie your deposit to your payout')}>
+              {t('Private')}
+            </span>
+          )}
           {route.estimateOnly && <span className="br-badge br-badge--estimate">{t('Estimate · site only')}</span>}
           {route.suspicious && <span className="br-badge br-badge--bad">{t('Too good to be true')}</span>}
           {route.heavyLoss && <span className="br-badge br-badge--bad">{t('Loses over 3%')}</span>}
@@ -83,11 +88,12 @@ export const RouteCard: React.FC<RouteCardProps> = ({
       </div>
 
       <div className="br-route__main">
-        <div>
+        <div className="br-route__info">
           <div className="br-route__amount">
             {formatAmount(route.toAmount, toToken.decimals)} <span>{toToken.symbol}</span>
           </div>
-          <div className="br-muted">
+          {/* One line; a long list of pools ends in "…", the whole of it on hover. */}
+          <div className="br-muted br-route__via" title={`${route.providerName} ${t('via')} ${route.via}`}>
             {formatUSD(route.toUSD)} · <strong>{route.providerName}</strong> {t('via')} {route.via}
           </div>
           {rates && (
@@ -97,6 +103,15 @@ export const RouteCard: React.FC<RouteCardProps> = ({
           )}
         </div>
         <div className="br-route__actions">
+          {/* The site first: Swap / Deposit sit at the right edge. */}
+          <button
+            type="button"
+            className="br-btn br-btn--ghost"
+            title={route.site.inApp ? t('Opens its tab here with this pair') : t('Opens the site in the browser')}
+            onClick={() => onOpenSite(route.site.url)}
+          >
+            {route.site.name} {route.site.inApp ? '→' : '↗'}
+          </button>
           {swapBlocker !== undefined && (
             <button
               type="button"
@@ -119,14 +134,6 @@ export const RouteCard: React.FC<RouteCardProps> = ({
               {t('Deposit')}
             </button>
           )}
-          <button
-            type="button"
-            className="br-btn br-btn--ghost"
-            title={route.site.inApp ? t('Opens its tab here with this pair') : t('Opens the site in the browser')}
-            onClick={() => onOpenSite(route.site.url)}
-          >
-            {route.site.name} {route.site.inApp ? '→' : '↗'}
-          </button>
         </div>
       </div>
 

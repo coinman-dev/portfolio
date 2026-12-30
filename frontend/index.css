@@ -1262,6 +1262,37 @@ body.show-cur-price .col-cur-price {
     max-height: 320px;
     overflow-y: auto;
 }
+.wallet-section-title {
+    margin: 14px 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text);
+}
+.wallet-section-title span {
+    margin-left: 6px;
+    font-weight: 400;
+    color: var(--color-text-muted);
+}
+#wallet-modal-onekey,
+#wallet-modal-dash {
+    max-height: 260px;
+}
+.wallet-row.is-off .wallet-row-address {
+    opacity: 0.6;
+}
+.wallet-row-connect {
+    padding: 3px 10px;
+    font-size: 12px;
+    border: 1px solid var(--color-accent);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-accent-link);
+    cursor: pointer;
+}
+.wallet-row-connect:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
 .wallet-list-empty {
     color: var(--color-text-muted);
     font-size: 13px;
@@ -1711,6 +1742,31 @@ body.show-cur-price .col-cur-price {
 .dashcore-summary.is-ok { color: #4caf50; }
 .dashcore-summary.is-bad { color: #e57373; }
 
+/* --- ONEKEY MODAL (onekey.js) --- */
+.onekey-steps-list {
+    margin: 0 0 12px;
+    padding-left: 20px;
+    color: var(--color-text-dim);
+}
+.onekey-steps-list li + li {
+    margin-top: 6px;
+}
+.onekey-code {
+    font: bold 15px/1 Consolas, "SF Mono", monospace;
+    letter-spacing: 0.06em;
+    color: var(--color-text);
+}
+.onekey-modal .dashcore-checks li {
+    grid-template-columns: 18px 170px 1fr;
+}
+.onekey-modal a {
+    color: var(--color-accent-link);
+    text-decoration: none;
+}
+.onekey-modal a:hover {
+    text-decoration: underline;
+}
+
 /* --- PRIVACY → TOR NETWORK (privacy.js) --- */
 .privacy-modal {
     width: 680px;
@@ -1832,4 +1888,44 @@ body.show-cur-price .col-cur-price {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Why the OneKey network Connect buttons are off. */
+.wallet-onekey-note {
+    margin: 0 0 8px;
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 140, 0, 0.45);
+    border-radius: 8px;
+    color: #ffb347;
+    font-size: 13px;
+}
+
+/* Dash Core rows: the wallet's name next to an address label. */
+.wallet-row-sub {
+    margin-left: 6px;
+    color: var(--color-text-muted);
+    font-weight: 400;
+    font-size: 12px;
+}
+
+/* Dash Core / OneKey windows: never taller than the window; the body scrolls, header and buttons stay. */
+.dashcore-modal {
+    display: flex;
+    flex-direction: column;
+    max-height: 100%;
+}
+/* The menu, tab and status bars sit above every modal (z-index 9998+):
+   keep these windows between them (24 + 27 px on top, 26 px below). */
+.modal:has(> .dashcore-modal) {
+    box-sizing: border-box;
+    padding: 61px 0 34px;
+}
+.dashcore-modal > .modal-header,
+.dashcore-modal > .modal-footer {
+    flex: none;
+}
+.dashcore-modal > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
 }
