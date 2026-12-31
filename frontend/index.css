@@ -1908,24 +1908,41 @@ body.show-cur-price .col-cur-price {
     font-size: 12px;
 }
 
-/* Dash Core / OneKey windows: never taller than the window; the body scrolls, header and buttons stay. */
-.dashcore-modal {
-    display: flex;
-    flex-direction: column;
-    max-height: 100%;
-}
-/* The menu, tab and status bars sit above every modal (z-index 9998+):
-   keep these windows between them (24 + 27 px on top, 26 px below). */
-.modal:has(> .dashcore-modal) {
+/* No window is taller than the room it has: the title and the buttons stay, the body scrolls.
+   The menu, tab and status bars sit above every modal (z-index 9998+), so the windows
+   keep between them (24 + 27 px on top, 26 px below). */
+.modal {
     box-sizing: border-box;
     padding: 61px 0 34px;
 }
-.dashcore-modal > .modal-header,
-.dashcore-modal > .modal-footer {
+.modal > .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-width: calc(100vw - 20px);
+    max-height: 100%;
+}
+.modal > .modal-content > .modal-header,
+.modal > .modal-content > .modal-footer {
     flex: none;
 }
-.dashcore-modal > .modal-body {
+.modal > .modal-content > .modal-body {
     flex: 1 1 auto;
     min-height: 0;
+}
+#modal-wallet-connect .modal-body,
+.dashcore-modal > .modal-body,
+.privacy-modal > .modal-body {
     overflow-y: auto;
+}
+/* The other windows are lower; they scroll only in a low window, since a list that
+   opens over the edge (time suggestions) would be cut by a scrolling body. */
+@media (max-height: 760px) {
+    .modal > .modal-content > .modal-body {
+        overflow-y: auto;
+    }
+}
+/* One scroll for the whole wallet window instead of one inside each list. */
+#modal-wallet-connect .wallet-list {
+    max-height: none;
+    overflow: visible;
 }
