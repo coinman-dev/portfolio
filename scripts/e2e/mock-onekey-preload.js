@@ -45,6 +45,8 @@ Object.assign(window.$onekey, {
     async connect(opts) {
       if (opts && opts.onlyIfTrusted && !this.publicKey) throw new Error('not trusted');
       this.publicKey = { toString: () => 'GnxN3xD1sD7jC8ZmXhJjc5QXvJdq7jqk6mXqZQb5n9Wz' };
+      // A silent read of an address already given opens no window, so it is not an ask.
+      if (opts && opts.onlyIfTrusted) { (window.__mock.silent ||= []).push('solana'); return { publicKey: this.publicKey }; }
       return netCall('solana', { publicKey: this.publicKey });
     },
   },

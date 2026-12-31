@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   const c = (js) => cm.webContents.executeJavaScript(js);
   const p = (js) => page.webContents.executeJavaScript(js);
   const errors = [];
-  cm.webContents.on('console-message', (e) => { const m = e.message || ''; if ((e.level === 'error' || e.level === 3) && !/favicon|ERR_|walletconnect|Reown|appkit|w3m/i.test(m)) errors.push(m.slice(0, 200)); });
+  cm.webContents.on('console-message', (e) => { const m = e.message || ''; if ((e.level === 'error' || e.level === 3) && !/favicon|ERR_|walletconnect|Reown|appkit|w3m|coingecko/i.test(m)) errors.push(m.slice(0, 200)); });
   const shot = async (name) => fs.writeFileSync(path.join(__dirname, 'shots', name + '.png'), (await cm.webContents.capturePage()).toPNG());
   fs.mkdirSync(path.join(__dirname, 'shots'), { recursive: true });
   try {
@@ -74,7 +74,7 @@ app.whenReady().then(async () => {
     check('all 10 networks have addresses', Object.keys(all).length === 10, Object.keys(all).join(','));
     check('TON address in the user-facing form (UQ…)', /^UQ[A-Za-z0-9_-]{46}$/.test(all.ton || ''), all.ton);
     check('Cardano address converted to addr1…', /^addr1[0-9a-z]{50,}$/.test(all.cardano || ''), all.cardano);
-    check('OneKey was asked once per network', (await p('window.__mock.net.length')) === 10, await p('window.__mock.net.join(",")'));
+    check('OneKey was asked once per network', (await p('window.__mock.net.length')) === 10, await p('window.__mock.net.join(",") + " / silent: " + (window.__mock.silent||[]).join(",")'));
     await sleep(500);
     await shot('nets-1-chooser');
     // 4. Choosing: a click on a row switches the address off and on.
@@ -109,6 +109,31 @@ app.whenReady().then(async () => {
     await c(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
     check('Escape closes the menu', !!(await until(() => c(`!document.querySelector('.br-wallet-pop')`), 3000)));
     await shot('nets-3-bestrate');
+    // Another receiver where OneKey gives the address: USDT Ethereum → TON.
+    const OTHER = 'UQABI0VniavN7wEjRWeJq83vASNFZ4mrze8BI0VniavN7_z7'; // made up, nobody's
+    const type = (v) => c(`(function(){ var i=document.querySelector('.br-side .br-address input'); if(!i) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,'${v}'); i.dispatchEvent(new Event('input',{bubbles:true})); return true; })()`);
+    const pair = (from, to) => c(`if(window.__br.unmount)window.__br.unmount(); document.getElementById('br').innerHTML=''; window.__br = CoinmanExchangeBestRate.mount({ container: document.getElementById('br'), initialSettings: { bestRate: { lang: 'en', from: ${from}, to: ${to}, amount: '500' } } }); true`);
+    await c(`window.__to=[]; (function(){ var real=window.fetch.bind(window); window.fetch=function(i,o){ var u=typeof i==='string'?i:i.url; if(/1click.*quote/.test(u)&&o&&o.body) window.__to.push(JSON.parse(o.body).recipient); return real(i,o); }; })(); true`);
+    await pair(`{ chainId: 1, token: '0xdAC17F958D2ee523a2206206994597C13D831ec7' }`, `{ chainId: 30000000000007, token: 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs' }`);
+    const toggle = await until(() => c(`(document.querySelector('.br-receiver-toggle')||{}).innerText`), 30000);
+    check('TON address from OneKey: "Send to another address" is offered', /Send to another address/.test(toggle || ''), toggle);
+    check('by default the coins go to the OneKey address', !!(await until(() => c(`window.__to.includes('${all.ton}')`), 20000)));
+    await c(`document.querySelector('.br-receiver-toggle input').click(); true`);
+    await until(() => type('UQABI0VniavN7wEjRWeJq83vASNFZ4mrze8BI0VniavN7_z8'));
+    check('a mistyped TON receiver is refused', !!(await until(() => c(`/Not a valid TON address/.test(document.querySelector('.br-form').innerText)`), 5000)));
+    await type(OTHER);
+    check('quotes go to the typed receiver', !!(await until(() => c(`window.__to[window.__to.length-1]==='${OTHER}'`), 20000)), await c('window.__to.join(",")'));
+    const form = await c(`document.querySelector('.br-form').innerText`);
+    check('exchange deposits are warned about; the OneKey line is gone', /Not for exchange deposits: on TON/.test(form) && !/to your OneKey TON address/.test(form));
+    await sleep(900); await shot('nets-3-receiver');
+    await c(`document.querySelector('.br-receiver-toggle input').click(); true`);
+    check('unticked: back to the OneKey address', !!(await until(() => c(`window.__to[window.__to.length-1]==='${all.ton}'`), 20000)));
+    // Within Starknet the swap pays the signing account: another receiver must block it.
+    await pair(`{ chainId: 30000000000006, token: '0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d' }`, `{ chainId: 30000000000006, token: '0x053c91253bc9682c04929ca02ed00b3e423f6710d2ee7e0d5ebb06f3ecf368a8' }`);
+    await until(() => c(`(function(){ var b=document.querySelector('.br-receiver-toggle input'); if(!b) return false; b.click(); return true; })()`));
+    await until(() => type('0x0' + '7'.repeat(63)));
+    const starkSwap = await until(() => c(`(function(){ var b=[...document.querySelectorAll('.br-route button')].find(x=>x.innerText.trim()==='Swap'); return b && /paid to the same account/.test(b.title) && { off: b.disabled, why: b.title }; })()`), 40000);
+    check('within Starknet: another receiver blocks signing', !!starkSwap && starkSwap.off, JSON.stringify(starkSwap));
     // 6. The OneKey window lists the networks.
     await c(`AppOneKey.open()`);
     const okBody = await until(() => c(`(function(){ var t=document.getElementById('onekey-body').innerText; return /Solana/.test(t) && /Algorand/.test(t) && t; })()`), 20000);

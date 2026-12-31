@@ -1,11 +1,12 @@
 // Swaps from TON signed in OneKey: the real CoinMan page with a stand-in OneKey, which
 // records what it is asked to sign and sends nothing. Balances, quotes and dry runs are
-// live, on a public wallet picked from the latest DEX swaps. Then what the services
+// live, on a public wallet that holds USDT and has been quiet for long. Then what the services
 // return is tampered with: every change must be refused before OneKey is asked.
 const { app, BrowserWindow } = require('electron');
 // A failure goes to the console, not to a dialog on the user's screen.
 process.on('uncaughtException', (e) => { console.log('FAIL ' + e.stack); process.exit(1); });
 const { execFileSync } = require('child_process');
+const { publicWallets } = require('./ton-wallets');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -42,23 +43,6 @@ const RECEIVER = '0x1111111111111111111111111111111111111111';
 const DEPOSITORY = 'EQCrdGsDTqA2t6xRR4N6V4J705F7w_VQbUdHnofsh-8lVIPs';
 const STRANGER = 'EQABI0VniavN7wEjRWeJq83vASNFZ4mrze8BI0VniavN76E-';
 const TON = 30000000000007;
-const tc = async (p) => { for (let i = 0; i < 4; i++) { const r = await fetch('https://toncenter.com/api/v3' + p); if (r.ok) return r.json(); await sleep(1500); } throw new Error('toncenter ' + p); };
-
-/** Public wallets from the latest swaps: one with coins, one that also holds USDT. */
-async function publicWallets() {
-  const actions = (await tc('/actions?action_type=jetton_swap&limit=300&sort=desc')).actions;
-  await sleep(1200);
-  const owners = [...new Set(actions.map((a) => a.details?.sender).filter(Boolean))].slice(0, 60);
-  const states = (await tc('/walletStates?' + owners.map((o) => 'address=' + encodeURIComponent(o)).join('&'))).wallets.filter((w) => w.status === 'active' && /^wallet v[45]/.test(w.wallet_type || '') && w.seqno < 1000);
-  await sleep(1200);
-  const jettons = (await tc('/jetton/wallets?limit=200&jetton_address=' + USDT + '&' + states.map((w) => 'owner_address=' + encodeURIComponent(w.address)).join('&'))).jetton_wallets;
-  await sleep(1200);
-  // The fullest ones and not bots (few transactions so far): their owners go on trading while this runs.
-  const holds = (w) => jettons.some((j) => j.owner === w.address);
-  const coins = states.filter((w) => Number(w.balance) > 14e9).sort((a, b) => holds(b) - holds(a) || Number(b.balance) - Number(a.balance))[0];
-  const usdt = jettons.filter((j) => Number(j.balance) > 6e6 && Number(states.find((w) => w.address === j.owner)?.balance) > 2.5e9).sort((a, b) => Number(b.balance) - Number(a.balance))[0];
-  return { coins: coins?.address, coinsUsdtWallet: jettons.find((j) => j.owner === coins?.address)?.address, usdt: usdt?.owner };
-}
 
 // Tampering and stubs in CoinMan's window. The dry run stays live; the finished
 // transaction is not on the network, so its trace is answered with the dry run's.
