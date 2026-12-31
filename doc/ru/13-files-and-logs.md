@@ -6,7 +6,7 @@
 | Путь | Что там |
 |---|---|
 | `data/base/*.json` | Базы портфелей; по умолчанию открывается `default.json` |
-| `data/settings.json` | Настройки программы и модулей, в том числе API-ключи CoinMarketCap и NEAR Intents |
+| `data/settings.json` | Настройки программы и модулей, в том числе API-ключи CoinMarketCap, NEAR Intents и Relay |
 | `data/cache.json` | Сохранённые цены и каталог монет |
 | `data/wallets.json` | Сохранённые кошельки и сеансы WalletConnect, включая ключи сеансов |
 | `data/exchange-history.json` | Обмены и депозиты Best Rate |

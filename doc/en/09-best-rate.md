@@ -1,14 +1,14 @@
 # Best Rate
 
-**Exchange → Best Rate** asks 20 exchange and bridge services at once and
+**Exchange → Best Rate** asks 23 exchange and bridge services at once and
 shows their offers side by side, best first.
 
 ![Best Rate](../images/en/best-rate.png)
 
 Services: LI.FI, Bungee/Socket, Relay, KyberSwap, CoW Protocol, deBridge,
 NEAR Intents, Maya Protocol, THORChain, Across, SushiSwap, Velora, Jupiter,
-Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous and Ekubo, plus a LlamaSwap
-link for swaps within one EVM network.
+Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
+swap.coffee and DeDust, plus a LlamaSwap link for swaps within one EVM network.
 
 Networks and coins: EVM networks, Solana, Tron, Sui, Starknet and TON, and
 native BTC, DASH, ZEC, LTC, DOGE, BCH and XRP.
@@ -29,6 +29,13 @@ address).
 
 **Send to another address** — the coins are sent to an address you type
 instead of your wallet.
+
+**GRAM and TON.** The coin of the TON network was called Toncoin (TON) until
+June 2026; now it is Gram (GRAM), and the network is still TON. A search for
+"ton" or "gram" finds it. Swaps within TON go through STON.fi, swap.coffee and
+DeDust; to and from other networks through STON.fi, Relay and, for USDT,
+Rhino.fi. TONCOIN on Ethereum and BNB Chain is a wrapped token with a
+price of its own — for the coin itself choose the **TON** network.
 
 **The wallet button** at the top picks the addresses to use: WalletConnect
 wallets, OneKey networks, Dash Core addresses, and **My addresses** — your
@@ -56,8 +63,8 @@ The routes are grouped:
 
 - **Swap here** — the route is signed from your wallet in CoinMan, after the
   contract is checked and the transaction simulated. Button **Swap**. Swaps
-  within Starknet (AVNU, Fibrous) are signed in OneKey — see
-  [Wallets → OneKey](08-wallets.md#onekey).
+  within Starknet (AVNU, Fibrous) and from TON (swap.coffee, DeDust, Relay) are
+  signed in OneKey — see [Wallets → OneKey](08-wallets.md#onekey).
 - **Send from your own wallet** — for coins without a wallet connection (BTC,
   DASH, ZEC, LTC, DOGE, BCH, XRP): you send them to the network's vault with
   the memo shown. Button **Deposit** — see below.
@@ -75,6 +82,11 @@ The routes are grouped:
 the tokens and the amounts against the quote) and simulates it, then sends it
 to your wallet for signing. If an approval is needed, the program asks for
 exactly the amount being swapped, not an unlimited one. Confirm in the wallet.
+
+A swap from TON is also run for trial from your account before you sign. If the
+service's best route would not go through, CoinMan builds one through the pair's
+own pools and says so. A few tenths of a GRAM go along for gas; most of it comes
+back.
 
 Maya Protocol and THORChain swaps from ETH, Arbitrum, Base, Avalanche and BSC
 are also signed here; they are refused while the source or the payout network
@@ -150,6 +162,8 @@ The **⚙** button opens the settings:
   it.
 - **NEAR Intents API key** — a key from partners.near-intents.org lowers its
   fee and is required for private swaps.
+- **Relay API key** — Relay gives only a few quotes in a row without a key; a
+  key from dashboard.relay.link lifts that limit.
 
 ## Also check on their own sites
 

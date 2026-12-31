@@ -6,7 +6,7 @@ system registry or in the user's home folder.
 | Path | Contents |
 |---|---|
 | `data/base/*.json` | Portfolio databases; `default.json` opens by default |
-| `data/settings.json` | Program and module settings, including the CoinMarketCap and NEAR Intents API keys |
+| `data/settings.json` | Program and module settings, including the CoinMarketCap, NEAR Intents and Relay API keys |
 | `data/cache.json` | Cached prices and the coin catalog |
 | `data/wallets.json` | Saved wallets and WalletConnect sessions, including session keys |
 | `data/exchange-history.json` | Best Rate swaps and deposits |

@@ -21,7 +21,7 @@ manager and Yearn Finance vaults.
 - **Local storage.** Portfolios are kept in JSON files on your computer. No
   account, e-mail or phone number. A database can be encrypted with a
   password (AES-256-GCM, Argon2id).
-- **Exchange.** Best Rate compares 20 services and finds the best route;
+- **Exchange.** Best Rate compares 23 services and finds the best route;
   Li-Fi, CoW Swap and Jumper are also available as full exchange widgets.
 - **Approvals** shows which contracts may spend your tokens and lets you
   revoke them.

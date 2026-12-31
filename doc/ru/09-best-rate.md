@@ -1,6 +1,6 @@
 # Best Rate
 
-**Exchange → Best Rate** («Лучший курс») одновременно спрашивает 20 сервисов
+**Exchange → Best Rate** («Лучший курс») одновременно спрашивает 23 сервиса
 обмена и переводов между сетями и показывает их предложения рядом, лучшие
 сверху.
 
@@ -8,8 +8,8 @@
 
 Сервисы: LI.FI, Bungee/Socket, Relay, KyberSwap, CoW Protocol, deBridge,
 NEAR Intents, Maya Protocol, THORChain, Across, SushiSwap, Velora, Jupiter,
-Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous и Ekubo, а также ссылка на
-LlamaSwap для обменов внутри одной EVM-сети.
+Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
+swap.coffee и DeDust, а также ссылка на LlamaSwap для обменов внутри одной EVM-сети.
 
 Сети и монеты: EVM-сети, Solana, Tron, Sui, Starknet и TON, а также нативные
 BTC, DASH, ZEC, LTC, DOGE, BCH и XRP.
@@ -30,6 +30,12 @@ BTC, DASH, ZEC, LTC, DOGE, BCH и XRP.
 
 **Отправить на другой адрес** — монеты придут на введённый адрес, а не в ваш
 кошелёк.
+
+**GRAM и TON.** Монета сети TON до июня 2026 года называлась Toncoin (TON),
+теперь это Gram (GRAM), а сеть по-прежнему TON. Её находит поиск и по «ton», и
+по «gram». Обмены внутри TON идут через STON.fi, swap.coffee и DeDust, между
+сетями — через STON.fi, Relay и, для USDT, Rhino.fi. TONCOIN в Ethereum и BNB Chain — обёрнутый токен со своей ценой: для
+самой монеты выбирайте сеть **TON**.
 
 **Кнопка кошелька** вверху выбирает адреса: кошельки WalletConnect, сети
 OneKey, адреса Dash Core и **Мои адреса** — сохранённые адреса Litecoin,
@@ -57,8 +63,8 @@ Dogecoin, Bitcoin Cash и XRP. Чтобы сохранить адрес, вве�
 
 - **Обмен здесь** — маршрут подписывается из вашего кошелька в CoinMan после
   проверки контракта и симуляции транзакции. Кнопка **Обменять**. Обмены
-  внутри Starknet (AVNU, Fibrous) подписываются в OneKey — см.
-  [Кошельки → OneKey](08-wallets.md#onekey).
+  внутри Starknet (AVNU, Fibrous) и из TON (swap.coffee, DeDust, Relay)
+  подписываются в OneKey — см. [Кошельки → OneKey](08-wallets.md#onekey).
 - **Отправка из своего кошелька** — для монет без подключения кошелька (BTC,
   DASH, ZEC, LTC, DOGE, BCH, XRP): вы отправляете их в хранилище сети с
   указанным memo. Кнопка **Депозит** — см. ниже.
@@ -76,6 +82,11 @@ Dogecoin, Bitcoin Cash и XRP. Чтобы сохранить адрес, вве�
 и суммы по котировке) и симулирует, затем отправляет в кошелёк на подпись.
 Если нужно разрешение на токен, программа просит ровно обмениваемую сумму, а
 не безлимитное. Подтвердите в кошельке.
+
+Обмен из TON перед подписью ещё и прогоняется с вашего счёта. Если лучший
+маршрут сервиса не прошёл бы, CoinMan строит другой, через пулы самой пары, и
+сообщает об этом. На газ прикладывается несколько десятых GRAM, большая часть
+возвращается.
 
 Обмены через Maya Protocol и THORChain из ETH, Arbitrum, Base, Avalanche и
 BSC тоже подписываются здесь; пока сеть отправки или выплаты остановлена,
@@ -153,6 +164,8 @@ BSC тоже подписываются здесь; пока сеть отпра
   спрашивать сервис.
 - **API-ключ NEAR Intents** — ключ с partners.near-intents.org снижает его
   комиссию и обязателен для приватного обмена.
+- **API-ключ Relay** — без ключа Relay даёт лишь несколько котировок подряд;
+  ключ с dashboard.relay.link снимает это ограничение.
 
 ## Проверьте и на сайтах сервисов
 

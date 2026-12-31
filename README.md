@@ -48,7 +48,7 @@ Price refreshes, wallet connections, swaps, approval scans, and Earn features ne
 
 Open the **Exchange** menu to select a module:
 
-- **Best Rate** compares routes from 20 services: LI.FI, Bungee/Socket, Relay, KyberSwap, CoW Protocol, deBridge, NEAR Intents, Maya Protocol, THORChain, Across, SushiSwap, Velora, Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, and Ekubo, plus a LlamaSwap link for same-chain EVM pairs. Besides EVM chains, Solana, Tron, Sui, Starknet and TON, it covers native BTC, DASH, ZEC, LTC, DOGE, BCH, and XRP. Results distinguish routes you can execute in the app from routes completed on a service's website. Supports a different recipient address, slippage settings (including 0.25%), an RU/EN switch, and local swap history.
+- **Best Rate** compares routes from 23 services: LI.FI, Bungee/Socket, Relay, KyberSwap, CoW Protocol, deBridge, NEAR Intents, Maya Protocol, THORChain, Across, SushiSwap, Velora, Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi, swap.coffee, and DeDust, plus a LlamaSwap link for same-chain EVM pairs. Besides EVM chains, Solana, Tron, Sui, Starknet and TON, it covers native BTC, DASH, ZEC, LTC, DOGE, BCH, and XRP. Results distinguish routes you can execute in the app from routes completed on a service's website. Supports a different recipient address, slippage settings (including 0.25%), an RU/EN switch, and local swap history.
 - **Deposits from UTXO coins** (Maya, THORChain): a deposit panel checks the vault and memo and gives Core console commands and Electrum "Pay to" text; entered txids are followed in History. With **Exchange → Connect wallet → Dash Core**, DASH deposits are built, shown for confirmation and sent from your Dash Core wallet — keys stay in Dash Core.
 - **Private swap** asks only for routes that hide which deposit paid for which payout (NEAR Confidential Intents; needs a NEAR Intents API key). The deposit, the payout, its amount and the receiver stay public.
 - **Li-Fi** provides a swap and bridge widget, including Tron support.
@@ -73,7 +73,7 @@ Use **Exchange → Wallet Connect** or **Earn → Wallet Connect** to connect a 
 
 Saved wallets and sessions survive restarts. Switching to a disconnected wallet opens it for viewing balances, Earn positions, and approvals; reconnect it before signing. EVM, Tron, and Solana use separate connections. OneKey EVM pairing requests EVM networks only.
 
-**Exchange → Connect wallet → OneKey** connects the other networks of the OneKey desktop app (Starknet, Solana, Tron, Bitcoin, Sui, TON, Aptos, Cardano, Cosmos Hub, Stellar, Algorand) through a CoinMan page opened in the browser inside OneKey. Best Rate uses their addresses; Starknet swaps through AVNU and Fibrous are signed in OneKey.
+**Exchange → Connect wallet → OneKey** connects the other networks of the OneKey desktop app (Starknet, Solana, Tron, Bitcoin, Sui, TON, Aptos, Cardano, Cosmos Hub, Stellar, Algorand) through a CoinMan page opened in the browser inside OneKey. Best Rate uses their addresses; swaps from Starknet (AVNU, Fibrous) and from TON (swap.coffee, DeDust, Relay) are signed in OneKey.
 
 The shared EVM network list includes Ethereum, Arbitrum, Optimism, Polygon, BNB Chain, Base, Avalanche, Katana, Gnosis, Linea, Sonic, Unichain, zkSync, Scroll, Mantle, and Blast. Each exchange or vault may support a smaller subset.
 
