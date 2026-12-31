@@ -69,9 +69,17 @@ Object.assign(window.$onekey, {
   tonconnect: {
     async connect(v, req) {
       if (!req || !/tonconnect-manifest\.json$/.test(req.manifestUrl)) throw new Error('no manifest');
-      return netCall('ton', { event: 'connect', payload: { items: [{ name: 'ton_addr', address: '0:' + H64('b'), network: '-239' }] } });
+      return netCall('ton', { event: 'connect', payload: { items: [{ name: 'ton_addr', address: window.__mock.ton || '0:' + H64('b'), network: '-239' }] } });
     },
-    async restoreConnection() { return { event: 'connect', payload: { items: [{ name: 'ton_addr', address: '0:' + H64('b') }] } }; },
+    async restoreConnection() { return { event: 'connect', payload: { items: [{ name: 'ton_addr', address: window.__mock.ton || '0:' + H64('b') }] } }; },
+    // Like OneKey: params are JSON strings, the answer is the signed message. Nothing is sent anywhere.
+    async send(message) {
+      const m = window.__mock;
+      const request = JSON.parse(message.params[0]);
+      (m.tonSent ||= []).push({ method: message.method, request });
+      if (m.rejectNext) { m.rejectNext = false; return { id: message.id, error: { code: 300, message: 'User declined the transaction' } }; }
+      return { id: message.id, result: request.messages[0].payload };
+    },
   },
   aptos: { async connect() { return netCall('aptos', { address: '0x' + H64('c'), publicKey: '0x00' }); } },
   cardano: {

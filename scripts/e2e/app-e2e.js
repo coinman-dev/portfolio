@@ -1,6 +1,8 @@
 // Full check with the real CoinMan build: its window is driven over WebView2's DevTools port,
 // the CoinMan page runs here with a stand-in for OneKey's Starknet provider.
 const { app, BrowserWindow } = require('electron');
+// A failure goes to the console, not to a dialog on the user's screen.
+process.on('uncaughtException', (e) => { console.log('FAIL ' + e.stack); process.exit(1); });
 const http = require('http');
 const fs = require('fs');
 const path = require('path');

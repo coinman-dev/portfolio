@@ -8,13 +8,17 @@ Tauri, OneKey or Dash Core, and drive Best Rate and the wallet windows.
     ./node_modules/.bin/electron nets-e2e.js     # OneKey networks
     ./node_modules/.bin/electron br-e2e.js       # AVNU swap through OneKey
     ./node_modules/.bin/electron fib-e2e.js      # Fibrous / Ekubo
-    ./node_modules/.bin/electron ton-e2e.js      # TON quotes
+    ./node_modules/.bin/electron ton-e2e.js      # TON routes, links, Relay key
+    ./node_modules/.bin/electron tonsign-e2e.js  # TON swaps signed in OneKey, tampered answers
     ./node_modules/.bin/electron dash-e2e.js     # Dash Core chooser
     ./node_modules/.bin/electron saved-e2e.js    # My addresses
     ./node_modules/.bin/electron btn-e2e.js      # wallet button layout
     ./node_modules/.bin/electron via-e2e.js      # long route descriptions
     ./node_modules/.bin/electron nearcom-e2e.js  # near.com link
+    ./node_modules/.bin/electron private-e2e.js  # private swap
     ./node_modules/.bin/electron modal-e2e.js    # OneKey window scrolls
+
+Each test has a port of its own, so two or three can run at once.
 
 Each prints `=== RESULTS ===` with PASS/FAIL lines; screenshots go to
 `shots/` (git-ignored). Build the bundles first (`npm run build` in

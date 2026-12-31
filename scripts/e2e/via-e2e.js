@@ -1,6 +1,8 @@
 // OneKey Connect networks: the user's old page upgraded in place, the wallet chooser,
 // every network's address from a stand-in OneKey, and Best Rate using them.
 const { app, BrowserWindow } = require('electron');
+// A failure goes to the console, not to a dialog on the user's screen.
+process.on('uncaughtException', (e) => { console.log('FAIL ' + e.stack); process.exit(1); });
 const http = require('http');
 const fs = require('fs');
 const path = require('path');

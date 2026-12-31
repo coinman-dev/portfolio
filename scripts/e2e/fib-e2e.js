@@ -1,12 +1,15 @@
 // Best Rate → Fibrous swap (and the Ekubo quote) on Starknet signed through the OneKey link, with a stand-in
 // OneKey whose account is a random public Starknet account (not the user's).
 const { app, BrowserWindow } = require('electron');
+// A failure goes to the console, not to a dialog on the user's screen.
+process.on('uncaughtException', (e) => { console.log('FAIL ' + e.stack); process.exit(1); });
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { publicStarknetAccount } = require('./starknet-account');
 
 const ROOT = path.resolve(__dirname, '../..');
-const PORT = 38779;
+const PORT = 38782;
 const STRK = '0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d';
 const USDC = '0x033068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb';
 const SN = 30000000000006;
@@ -40,14 +43,7 @@ app.whenReady().then(async () => {
   const shot = async (name) => fs.writeFileSync(path.join(__dirname, 'shots', name + '.png'), (await cm.webContents.capturePage()).toPNG());
   fs.mkdirSync(path.join(__dirname, 'shots'), { recursive: true });
   try {
-    // A public account that holds some STRK, from the latest block.
-    const block = await rpc('starknet_getBlockWithTxs', { block_id: 'latest' });
-    const senders = [...new Set(block.transactions.filter((t) => t.type === 'INVOKE' && t.version === '0x3').map((t) => t.sender_address))];
-    let account = null;
-    for (const s of senders) {
-      const r = await rpc('starknet_call', { request: { contract_address: STRK, entry_point_selector: '0x2e4263afad30923c891518314c3c95dbe830a16874e8abc5777a9a20b54c76e', calldata: [s] }, block_id: 'latest' });
-      if (r && BigInt(r[0]) > 3n * 10n ** 18n) { account = '0x' + BigInt(s).toString(16).padStart(64, '0'); break; }
-    }
+    const account = await publicStarknetAccount(rpc);
     check('found a public test account', !!account, account);
 
     await cm.loadURL(`http://127.0.0.1:${PORT}/br.html`);

@@ -3,6 +3,8 @@
 // body, the private route card, the deposit panel, the status poll and the
 // same-address warning. Addresses are public stand-ins, never a real user's.
 const { app, BrowserWindow } = require('electron');
+// A failure goes to the console, not to a dialog on the user's screen.
+process.on('uncaughtException', (e) => { console.log('FAIL ' + e.stack); process.exit(1); });
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
