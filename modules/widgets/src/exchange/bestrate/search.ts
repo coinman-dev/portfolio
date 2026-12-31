@@ -19,6 +19,8 @@ import { rhinoProvider } from './providers/rhino';
 import { avnuProvider } from './providers/avnu';
 import { fibrousProvider } from './providers/fibrous';
 import { ekuboProvider } from './providers/ekubo';
+import { stonfiProvider } from './providers/stonfi';
+import { dedustProvider, swapCoffeeProvider } from './providers/tondex';
 
 export const PROVIDERS: Provider[] = [
   socketProvider,
@@ -40,6 +42,9 @@ export const PROVIDERS: Provider[] = [
   avnuProvider,
   fibrousProvider,
   ekuboProvider,
+  stonfiProvider,
+  swapCoffeeProvider,
+  dedustProvider,
   lifiProvider,
 ];
 
@@ -62,10 +67,13 @@ export const PROVIDER_FEES: Record<ProviderId, string> = {
   lifi: '0.25% (jumper.xyz: none)',
   jumper: 'none — site only',
   layerswap: 'about 0.06%, read from each quote; Starknet and TON routes — site',
-  rhino: '0.07% + network costs, read from each quote; Starknet routes — site',
+  rhino: '0.07% + network costs, read from each quote; Starknet and TON routes — site',
   avnu: '0.1%, read from each quote; within Starknet only — swap here through OneKey',
   fibrous: "0.15% router fee, read from Fibrous' router and taken off its quotes; within Starknet only — swap here through OneKey",
   ekubo: 'none (pool fees are in the price); within Starknet only — site',
+  stonfi: 'none within TON; 0.1% between TON and other networks — site',
+  swapcoffee: 'none (pool fees are in the price); within TON only — swap here through OneKey',
+  dedust: 'none (pool fees are in the price); within TON only — swap here through OneKey',
 };
 
 /** The most any service may take for itself, % of the input. */

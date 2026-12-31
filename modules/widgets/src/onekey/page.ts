@@ -3,6 +3,7 @@ import type { SessionTypes, SignClientTypes } from '@walletconnect/types';
 import {
   COINMAN_ACCOUNT,
   COINMAN_CHAIN,
+  COINMAN_METHODS,
   COINMAN_NAMESPACE,
   ONEKEY_NETWORKS,
   isOneKeyNetwork,
@@ -13,14 +14,16 @@ import {
   STARKNET_MAINNET,
   STARKNET_MAINNET_HEX,
   STARKNET_METHODS,
+  TON_SEND_METHOD,
   normalizeStarknetAddress,
   pairingCode,
   starknetAccountId,
   starknetFromAccount,
   type InvokeParams,
+  type SendTonParams,
   type SignTypedDataParams,
 } from './protocol';
-import { NETWORK_ADAPTERS } from './networks';
+import { NETWORK_ADAPTERS, tonSend } from './networks';
 
 /**
  * The page's side of the OneKey link (protocol.ts): the wallet end of the
@@ -168,17 +171,41 @@ export function startRelayWallet({ client, starknet, oneKey = () => null, memory
     return { network, address };
   }
 
-  /** Sessions made before the other networks get the CoinMan namespace. */
+  /** A TON transaction for OneKey to show, sign and send, from the account CoinMan checked it for. */
+  async function sendTon(params: SendTonParams): Promise<{ boc: string }> {
+    const messages = params?.messages;
+    const valid =
+      Array.isArray(messages) &&
+      messages.length > 0 &&
+      messages.length <= 4 &&
+      messages.every((m) => /^[EU]Q[A-Za-z0-9_-]{46}$/.test(String(m?.address)) && /^\d+$/.test(String(m?.amount))) &&
+      Number.isInteger(params.validUntil);
+    if (!valid) throw Object.assign(new Error('Not a valid TON transaction'), { code: -32602 });
+    const root = oneKey();
+    if (!NETWORK_ADAPTERS.ton.available(root)) throw Object.assign(new Error('OneKey does not offer TON here.'), { code: 5100 });
+    const now = await NETWORK_ADAPTERS.ton.silent!(root).catch(() => '');
+    if (!now) throw Object.assign(new Error('OneKey no longer gives this page the TON account. Get the TON address again.'), { code: 4100 });
+    if (now !== params.account) {
+      remember('ton', now);
+      throw Object.assign(new Error(`OneKey is on another TON account (${short(now)}), not ${short(params.account)}.`), { code: 4100 });
+    }
+    const boc = await tonSend(root, { from: now, validUntil: params.validUntil, messages });
+    screen.log('TON transaction sent');
+    return { boc };
+  }
+
+  /** Sessions made before a namespace or method was added get it. */
   async function addCoinmanNamespace(): Promise<void> {
     for (const session of sessions()) {
-      if (session.namespaces?.coinman) continue;
+      const has = session.namespaces?.coinman?.methods ?? [];
+      if (COINMAN_METHODS.every((method) => has.includes(method))) continue;
       try {
         const { acknowledged } = await client.update({
           topic: session.topic,
           namespaces: { ...session.namespaces, coinman: coinmanNamespace() },
         });
         await acknowledged();
-        screen.log('Other networks enabled for CoinMan');
+        screen.log('CoinMan connection updated');
       } catch {
         // CoinMan is not running: the next visit does it.
       }
@@ -323,6 +350,8 @@ export function startRelayWallet({ client, starknet, oneKey = () => null, memory
         } else if (method === 'coinman_connectNetwork') {
           if (!isOneKeyNetwork(args?.network)) throw Object.assign(new Error('Unknown network'), { code: -32602 });
           result = await connectNetwork(args.network);
+        } else if (method === TON_SEND_METHOD) {
+          result = await sendTon(args as SendTonParams);
         } else {
           throw Object.assign(new Error(`${method} is not offered here`), { code: 4200 });
         }

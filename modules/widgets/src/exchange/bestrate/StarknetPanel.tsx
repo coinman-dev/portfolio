@@ -17,7 +17,7 @@ import {
   waitStarknetTx,
 } from './execute/starknet';
 import { explainRevert } from './execute/balance';
-import { recordStarknetSwap, saveRecord, SwapRecord } from './history';
+import { recordOneKeySwap, saveRecord, SwapRecord } from './history';
 import { formatAmount, formatExchangeRates, formatUSD, shortAddress } from './format';
 import { tr, useT } from './i18n';
 
@@ -141,7 +141,7 @@ export const StarknetPanel: React.FC<StarknetPanelProps> = (props) => {
     try {
       const sent = await oneKeyLink.invoke(current.calls);
       setHash(sent);
-      record = recordStarknetSwap({
+      record = recordOneKeySwap({
         provider: route.provider,
         providerName: route.providerName,
         via: current.via,

@@ -57,6 +57,24 @@ export function relayRequestBody(req: QuoteRequest, user: string, recipient: str
   };
 }
 
+/** Relay's headers; since 2026-12-11 it throttles quotes asked without a key. */
+export const relayHeaders = (req: QuoteRequest): Record<string, string> => ({
+  'content-type': 'application/json',
+  ...(req.relayApiKey ? { 'x-api-key': req.relayApiKey } : {}),
+});
+
+/** A refusal over the key or the lack of one, in words that say what to do. */
+export function relayRefusal(err: any, req: QuoteRequest): unknown {
+  const message = String(err?.message ?? '');
+  if (!req.relayApiKey && /too many requests/i.test(message)) {
+    return new NoRoute('Relay limits quotes without an API key: wait a minute, or add a free key in Best Rate settings (gear)');
+  }
+  if (req.relayApiKey && /unauthori[sz]ed|api key/i.test(message)) {
+    return new NoRoute('Relay did not accept the API key: check it in Best Rate settings (gear)');
+  }
+  return err;
+}
+
 export const relayProvider: Provider = {
   id: 'relay',
   name: 'Relay',
@@ -66,8 +84,10 @@ export const relayProvider: Provider = {
     const body = await getJson(`${RELAY_API}/quote`, {
       method: 'POST',
       signal,
-      headers: { 'content-type': 'application/json' },
+      headers: relayHeaders(req),
       body: JSON.stringify(relayRequestBody(req, senderOf(req), receiverOf(req))),
+    }).catch((err) => {
+      throw relayRefusal(err, req);
     });
     const details = body.details;
     if (!details?.currencyOut) throw new NoRoute('no route');

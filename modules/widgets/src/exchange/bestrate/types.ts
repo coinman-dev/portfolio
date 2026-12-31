@@ -44,11 +44,13 @@ export interface QuoteRequest {
   /** USD price of `fromChain`'s native coin, for fees charged in it. */
   fromNativePriceUSD: number;
   nearApiKey?: string;
+  /** The user's own Relay key: without one Relay gives only a few quotes in a row. */
+  relayApiKey?: string;
   /** Private swap: only services that hide the link between sender and receiver. */
   privateSwap?: boolean;
 }
 
-export type ProviderId = 'lifi' | 'jumper' | 'socket' | 'relay' | 'kyberswap' | 'cow' | 'debridge' | 'near' | 'maya' | 'thorchain' | 'across' | 'velora' | 'sushi' | 'jupiter' | 'cetus' | 'mayan' | 'layerswap' | 'rhino' | 'avnu' | 'fibrous' | 'ekubo';
+export type ProviderId = 'lifi' | 'jumper' | 'socket' | 'relay' | 'kyberswap' | 'cow' | 'debridge' | 'near' | 'maya' | 'thorchain' | 'across' | 'velora' | 'sushi' | 'jupiter' | 'cetus' | 'mayan' | 'layerswap' | 'rhino' | 'avnu' | 'fibrous' | 'ekubo' | 'stonfi' | 'swapcoffee' | 'dedust';
 
 /** 3 — long-running, heavily used; 2 — established but newer or thinner; 1 — unknown. */
 export type Reliability = 1 | 2 | 3;

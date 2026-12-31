@@ -1,4 +1,4 @@
-import type { OneKeyNetwork } from './protocol';
+import type { OneKeyNetwork, TonMessage } from './protocol';
 
 /**
  * The page's adapters for OneKey's other providers (`window.$onekey.*`): how
@@ -71,12 +71,15 @@ function crc16(bytes: Uint8Array): number {
   return crc;
 }
 
-/** TON's raw `0:<hex>` as the user-facing non-bounceable form (`UQ…`) wallets show. */
-export function tonFriendly(raw: string): string {
+/**
+ * TON's raw `0:<hex>` in the user-facing form: non-bounceable (`UQ…`) as wallets
+ * show accounts, or bounceable (`EQ…`) for contracts, which send coins back on an error.
+ */
+export function tonFriendly(raw: string, bounceable = false): string {
   const match = /^(-?\d+):([0-9a-fA-F]{64})$/.exec(String(raw ?? '').trim());
   if (!match) return String(raw ?? '');
   const body = new Uint8Array(36);
-  body[0] = 0x51;
+  body[0] = bounceable ? 0x11 : 0x51;
   body[1] = Number(match[1]) & 0xff;
   body.set(fromHex(match[2]), 2);
   const crc = crc16(body.subarray(0, 34));
@@ -97,6 +100,35 @@ function tonAddress(event: any): string {
   if (event?.event === 'connect_error') throw new Error(event?.payload?.message || 'TON connection refused');
   const item = (event?.payload?.items ?? []).find((i: any) => i?.name === 'ton_addr');
   return item?.address ? tonFriendly(item.address) : '';
+}
+
+/**
+ * Asks OneKey to sign and send a TON transaction (TON Connect's
+ * sendTransaction); returns the signed message, base64. `from` makes OneKey
+ * refuse it when another account is chosen there by then.
+ */
+export async function tonSend(root: any, request: { from: string; validUntil: number; messages: TonMessage[] }): Promise<string> {
+  const reply = await root.tonconnect.send({
+    method: 'sendTransaction',
+    params: [
+      JSON.stringify({
+        valid_until: request.validUntil,
+        network: '-239',
+        from: request.from,
+        messages: request.messages.map(({ address, amount, payload }) => ({ address, amount, ...(payload ? { payload } : {}) })),
+      }),
+    ],
+    id: String(Date.now()),
+  });
+  // 300 is TON Connect's "the user declined".
+  if (reply?.error) {
+    const declined = reply.error.code === 300;
+    throw Object.assign(new Error(declined ? 'User rejected the request.' : reply.error.message || 'OneKey refused the transaction'), {
+      code: declined ? 4001 : 5000,
+    });
+  }
+  if (typeof reply?.result !== 'string' || !reply.result) throw new Error('OneKey returned no signed transaction.');
+  return reply.result;
 }
 
 export const NETWORK_ADAPTERS: Record<OneKeyNetwork, NetworkAdapter> = {

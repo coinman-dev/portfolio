@@ -3,7 +3,7 @@ import { NoRoute, ProviderId, QuoteRequest } from '../types';
 import { RankedRoute } from '../search';
 import { getJson, isNativeToken } from '../providers/common';
 import { DLN_SOURCE, allowedContracts, receiverBytes } from './contracts';
-import { relayRequestBody } from '../providers/relay';
+import { relayHeaders, relayRefusal, relayRequestBody } from '../providers/relay';
 import { socketQuoteUrl } from '../providers/socket';
 import { kyberBuildUrl, kyberRoutesUrl } from '../providers/kyberswap';
 import { debridgeChainId, debridgeCreateTxUrl } from '../providers/debridge';
@@ -24,7 +24,9 @@ export type StatusRef =
   | { kind: 'thorlike'; provider: ThorLikeId }
   | { kind: 'across'; originChainId: number }
   /** A NEAR Intents (1Click) deposit address, followed until the payout. */
-  | { kind: 'near'; depositAddress: string; depositMemo?: string };
+  | { kind: 'near'; depositAddress: string; depositMemo?: string }
+  /** A swap within TON signed in OneKey, followed by the hash of the signed message. */
+  | { kind: 'ton'; account: string; toWallet: string | null; min: string };
 
 type Hex = `0x${string}`;
 
@@ -122,8 +124,10 @@ async function relayPlan(route: RankedRoute, req: QuoteRequest, signal: AbortSig
   const body = await getJson('https://api.relay.link/quote', {
     method: 'POST',
     signal,
-    headers: { 'content-type': 'application/json' },
+    headers: relayHeaders(req),
     body: JSON.stringify(relayRequestBody(req, req.fromAddress!, req.toAddress!)),
+  }).catch((err) => {
+    throw relayRefusal(err, req);
   });
   if (body.details?.recipient && !same(body.details.recipient, req.toAddress)) fail('Relay quoted a different receiver');
   const items = (body.steps ?? []).flatMap((step: any) => (step.items ?? []).map((item: any) => ({ step, item })));

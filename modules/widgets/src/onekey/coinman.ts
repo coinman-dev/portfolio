@@ -9,11 +9,14 @@ import {
   type OneKeyNetwork,
   STARKNET_MAINNET,
   STARKNET_NAMESPACE,
+  TON_SEND_METHOD,
   pageLink,
   pairingCode,
   pairingTopic,
   starknetFromAccount,
   type InvokeParams,
+  type SendTonParams,
+  type TonMessage,
   type SignTypedDataParams,
   type StarknetCall,
 } from './protocol';
@@ -46,6 +49,8 @@ export interface OneKeyStatus {
   available: OneKeyNetwork[] | null;
   /** The session carries the CoinMan namespace (the page is new enough for other networks). */
   networksReady: boolean;
+  /** The page can pass TON transactions to OneKey. */
+  tonReady: boolean;
   /** Per network: use the OneKey address in the app (default) or not. */
   use: Partial<Record<AccountNetwork, boolean>>;
 }
@@ -118,6 +123,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     accounts: { ...(saved?.accounts ?? {}) },
     available: null,
     networksReady: false,
+    tonReady: false,
     use: { ...(saved?.use ?? {}) },
   };
   let networksAsked: Promise<void> | null = null;
@@ -155,6 +161,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
       sessionExpiresAt: session.expiry * 1000,
       error: null,
       networksReady,
+      tonReady: !!session.namespaces?.coinman?.methods?.includes(TON_SEND_METHOD),
     });
     save();
     if (networksReady && status.available === null) void refreshNetworks();
@@ -172,6 +179,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
       accounts: {},
       available: null,
       networksReady: false,
+      tonReady: false,
       use: {},
     });
   }
@@ -392,6 +400,17 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     return result.signature;
   }
 
+  /** Asks OneKey to sign and send a TON transaction from `account`; returns the signed message. */
+  async function sendTon(account: string, messages: TonMessage[]): Promise<string> {
+    if (!status.tonReady) {
+      throw new Error('The CoinMan page in OneKey is an older version: reload it in OneKey (or open the link again).');
+    }
+    const params: SendTonParams = { account, messages, validUntil: Math.floor(Date.now() / 1000) + REQUEST_EXPIRY_S };
+    const result = await request<{ boc?: string }>(TON_SEND_METHOD, params, COINMAN_CHAIN);
+    if (!result?.boc) throw new Error('OneKey returned no signed transaction.');
+    return result.boc;
+  }
+
   /** Asks the page which networks OneKey offers and the addresses it already gave. */
   function refreshNetworks(): Promise<void> {
     networksAsked ??= (async () => {
@@ -453,6 +472,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
       accounts: {},
       available: null,
       networksReady: false,
+      tonReady: false,
       use: {},
     });
   }
@@ -472,6 +492,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     ping,
     request,
     invoke,
+    sendTon,
     refreshNetworks,
     connectNetwork,
     setUse,

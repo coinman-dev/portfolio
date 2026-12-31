@@ -81,7 +81,11 @@ export const layerswapProvider: Provider = {
       destination_token: toAsset,
       amount,
     });
-    const body = await getJson(`${LAYERSWAP_API}/quote?${params}`, { signal });
+    const body = await getJson(`${LAYERSWAP_API}/quote?${params}`, { signal }).catch((err) => {
+      // Its limits follow the liquidity it holds, for TON a few dollars at times.
+      if (/greater than max/i.test(String(err?.message))) throw new NoRoute(tr('the amount is over its current limit'));
+      throw err;
+    });
     const quote = body?.data?.quote;
     if (!quote?.receive_amount) throw new NoRoute(body?.error?.message ?? 'no quote');
     const requested = Number(quote.requested_amount) || Number(amount);

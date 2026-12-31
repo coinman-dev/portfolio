@@ -85,6 +85,13 @@ export const touchesTon = (req: QuoteRequest) => req.fromChain.type === 'TON' ||
 
 export const amountUSD = (amount: bigint, token: BrToken) => toUnits(amount, token.decimals) * token.priceUSD;
 
+/** The source chain's coin in USD: from the pair itself while the chain's own price is still loading. */
+export function sourceCoinUSD(req: QuoteRequest): number {
+  if (req.fromNativePriceUSD > 0) return req.fromNativePriceUSD;
+  if (isNativeToken(req.fromChain, req.fromToken)) return req.fromToken.priceUSD;
+  return req.fromChain.id === req.toChain.id && isNativeToken(req.toChain, req.toToken) ? req.toToken.priceUSD : 0;
+}
+
 /** Plain decimal string for site links: 1000.5 rather than 1.0005e3. */
 export function humanAmount(amount: bigint, decimals: number): string {
   const base = 10n ** BigInt(decimals);
@@ -102,7 +109,7 @@ const PROVEN = [
 
 /** Established, but newer, solver-based or with thinner liquidity. */
 const KNOWN = [
-  'symbiosis', 'mayan', 'near', 'layerswap', 'rhino', 'avnu', 'ekubo', 'glacis', 'eco', 'gaszip', 'gas.zip', 'orbiter',
+  'symbiosis', 'mayan', 'near', 'layerswap', 'rhino', 'avnu', 'ekubo', 'ston.fi', 'dedust', 'swap.coffee', 'glacis', 'eco', 'gaszip', 'gas.zip', 'orbiter',
   'allbridge', 'chainflip', 'thorchain', 'squid', 'hop', 'cbridge', 'celer', 'meson', 'owlto',
   'nordstern', 'fynd', 'hashflow', 'bebop', 'lifi', 'li.fi', 'okx', 'bitget', 'dodo',
 ];
@@ -132,7 +139,7 @@ export async function getJson(url: string, init: RequestInit & { signal: AbortSi
     throw new Error(`${res.status}: ${text.slice(0, 80)}`);
   }
   if (!res.ok) {
-    const message = body?.message ?? body?.error ?? body?.errorMessage ?? text.slice(0, 120);
+    const message = body?.message ?? body?.error?.message ?? body?.error ?? body?.errorMessage ?? text.slice(0, 120);
     throw new NoRoute(typeof message === 'string' ? message : JSON.stringify(message).slice(0, 120));
   }
   return body;

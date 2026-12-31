@@ -4,6 +4,7 @@ import { SwapRecord, SwapStatus, loadHistory, onHistoryChange, resumePending } f
 import { formatAmount, shortAddress } from './format';
 import { intlLocale, useT } from './i18n';
 import { thorlikeConfig } from './providers/thorlike';
+import { TON_CHAIN_ID } from './catalog';
 
 const STATUS_LABELS: Record<SwapStatus, string> = {
   sending: 'Sending',
@@ -29,6 +30,14 @@ function trackerUrl(record: SwapRecord): string | null {
     return `https://app.debridge.finance/order?orderId=${record.statusRef.orderId}`;
   }
   return null;
+}
+
+/** A transaction (or a deposit address) in the source chain's explorer. */
+function explorerUrl(record: SwapRecord, tx: SwapRecord['txs'][number]): string {
+  if (record.from.chainId === TON_CHAIN_ID) {
+    return tx.step === 'deposit' ? `${record.explorer}/${tx.hash}` : `${record.explorer}/transaction/${tx.hash}`;
+  }
+  return `${record.explorer}/${tx.step === 'deposit' ? 'address' : 'tx'}/${tx.hash}`;
 }
 
 function HistoryRow({ record }: { record: SwapRecord }) {
@@ -67,7 +76,7 @@ function HistoryRow({ record }: { record: SwapRecord }) {
               key={tx.step}
               type="button"
               className="br-link"
-              onClick={() => openExternal(`${record.explorer}/${tx.step === 'deposit' ? 'address' : 'tx'}/${tx.hash}`)}
+              onClick={() => openExternal(explorerUrl(record, tx))}
             >
               {t(STEP_LABELS[tx.step] ?? tx.step)} ↗
             </button>

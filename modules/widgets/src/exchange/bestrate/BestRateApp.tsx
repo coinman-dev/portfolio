@@ -28,6 +28,7 @@ import { Logo, TokenSelect } from './TokenSelect';
 import { RouteCard, RouteSection } from './RouteCard';
 import { ExecutePanel } from './ExecutePanel';
 import { StarknetPanel } from './StarknetPanel';
+import { TonPanel } from './TonPanel';
 import { accountNetworkName, ShownWallet, WalletMenu } from './WalletMenu';
 import { DepositPanel } from './DepositPanel';
 import { NearDepositPanel } from './NearDepositPanel';
@@ -38,6 +39,7 @@ import { resumePending } from './history';
 import { executionBlocker } from './execute/plan';
 import { readBalance } from './execute/balance';
 import { readStarknetBalance } from './execute/starknet';
+import { readTonBalance } from './execute/ton';
 import { RankedRoute } from './search';
 import { Lang, intlLocale, plural, setLang, tr, useLang, useSavedLang, useT } from './i18n';
 import './bestrate.css';
@@ -75,6 +77,8 @@ const WALLET_CHAINS = wagmiConfig.chains.map((c) => c.id as number);
 const SIGNABLE: ProviderId[] = ['relay', 'socket', 'across', 'kyberswap', 'velora', 'sushi', 'debridge', 'lifi', 'maya', 'thorchain'];
 /** Services whose Starknet routes are signed here, in OneKey (Exchange → Connect wallet → OneKey). */
 const STARKNET_SIGNABLE: ProviderId[] = ['avnu', 'fibrous'];
+/** Services whose routes from TON are signed here, in OneKey. */
+const TON_SIGNABLE: ProviderId[] = ['swapcoffee', 'dedust', 'relay'];
 /** The OneKey network whose address can stand for a chain's typed-in one. */
 function oneKeyNetworkOf(chain: BrChain): AccountNetwork | null {
   switch (chain.type) {
@@ -98,6 +102,8 @@ const networkName = accountNetworkName;
 
 /** STRK kept back by "Max" on Starknet for the network fee (a swap costs well under 1 STRK). */
 const STRK_FEE_RESERVE = 10n ** 18n;
+/** GRAM kept back by "Max": a swap attaches up to about 1 GRAM for gas and gets most of it back. */
+const GRAM_FEE_RESERVE = 1_200_000_000n;
 
 interface Pick {
   chainId: number;
@@ -117,6 +123,7 @@ interface BestRateSettings {
    */
   addresses?: Partial<Record<string, string>>;
   nearApiKey?: string;
+  relayApiKey?: string;
   /** Only routes that hide the deposit-payout link (NEAR Confidential Intents). */
   privateSwap?: boolean;
   lang?: Lang;
@@ -194,6 +201,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const [refreshTick, setRefreshTick] = useState(0);
   const [executing, setExecuting] = useState<RankedRoute | null>(null);
   const [starknetExecuting, setStarknetExecuting] = useState<RankedRoute | null>(null);
+  const [tonExecuting, setTonExecuting] = useState<RankedRoute | null>(null);
   /** The OneKey link (Exchange → Connect wallet → OneKey): its Starknet account signs Starknet swaps. */
   const [oneKey, setOneKey] = useState<OneKeyStatus>(oneKeyLink.getStatus());
   const [networkError, setNetworkError] = useState<string | null>(null);
@@ -376,6 +384,16 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
       readStarknetBalance(fromToken.address, fromAddress)
         .then((value) => !cancelled && setBalance(value))
         .catch(() => undefined);
+    } else if (fromChain.type === 'TON') {
+      if (!fromAddress || !isAddressFor(fromChain, fromAddress)) return;
+      const controller = new AbortController();
+      readTonBalance(isNative(fromChain, fromToken), fromToken.address, fromAddress, controller.signal)
+        .then((value) => !cancelled && setBalance(value))
+        .catch(() => undefined);
+      return () => {
+        cancelled = true;
+        controller.abort();
+      };
     } else if (evmAddress && fromChain.type === 'EVM' && WALLET_CHAINS.includes(fromChain.id)) {
       const token = isNative(fromChain, fromToken) ? null : (fromToken.address as `0x${string}`);
       readBalance(fromChain.id, token, evmAddress as `0x${string}`)
@@ -460,9 +478,10 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
       slippageBps: settings.slippageBps ?? 50,
       fromNativePriceUSD: nativePrice,
       nearApiKey: settings.nearApiKey?.trim() || undefined,
+      relayApiKey: settings.relayApiKey?.trim() || undefined,
       privateSwap: !!settings.privateSwap,
     };
-  }, [fromChain, toChain, fromToken, toToken, amount, fromAddress, toAddress, settings.slippageBps, nativePrice, settings.nearApiKey, settings.privateSwap]);
+  }, [fromChain, toChain, fromToken, toToken, amount, fromAddress, toAddress, settings.slippageBps, nativePrice, settings.nearApiKey, settings.relayApiKey, settings.privateSwap]);
 
   const disabled = useMemo(() => new Set(settings.disabled ?? []), [settings.disabled]);
   const requestKey = request
@@ -476,6 +495,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
         request.toAddress,
         request.slippageBps,
         request.nearApiKey ? 'key' : '',
+        request.relayApiKey ? 'relay-key' : '',
         request.privateSwap ? 'private' : '',
         [...disabled].sort().join(','),
         refreshTick,
@@ -538,7 +558,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     const signableHere = (route: RankedRoute) =>
       !route.estimateOnly &&
       ((SIGNABLE.includes(route.provider) && request.fromChain.type === 'EVM' && WALLET_CHAINS.includes(request.fromChain.id)) ||
-        (STARKNET_SIGNABLE.includes(route.provider) && request.fromChain.type === 'STARKNET'));
+        (STARKNET_SIGNABLE.includes(route.provider) && request.fromChain.type === 'STARKNET') ||
+        (TON_SIGNABLE.includes(route.provider) && request.fromChain.type === 'TON'));
     // Maya or THORChain from Bitcoin, Dash or Zcash: the user sends to the vault by hand.
     // A private NEAR route: the app gets a one-time deposit address, the user sends to it.
     const depositHere = (route: RankedRoute) => {
@@ -627,7 +648,23 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     if (balance != null && balance < req.amount) return t('not enough {symbol} in the wallet', { symbol: req.fromToken.symbol });
     return null;
   };
-  // "Max" on Starknet's STRK keeps a little back for the network fee.
+  /** Why a route from TON cannot be signed in OneKey right now; null when it can. */
+  const tonBlocker = (req: QuoteRequest): string | null => {
+    if (!oneKeyReady) return t('connect OneKey first: Exchange → Connect wallet → OneKey');
+    if (!oneKey.tonReady) return t('reload the CoinMan tab in OneKey first: signing TON needs its new version');
+    const account = oneKey.accounts.ton;
+    if (!account) return t('get the TON address from OneKey first (the link under the address field)');
+    if (!req.fromAddress || !sameAddress(req.fromChain, req.fromAddress, account)) {
+      return t('the TON address above is not your OneKey account');
+    }
+    if (!req.toAddress) return t('enter the {chain} receiver address', { chain: req.toChain.name });
+    if (req.fromChain.id === req.toChain.id && !sameAddress(req.toChain, req.toAddress, account)) {
+      return t('a swap within TON is paid to the same account');
+    }
+    if (balance != null && balance < req.amount) return t('not enough {symbol} in the wallet', { symbol: req.fromToken.symbol });
+    return null;
+  };
+  // "Max" on STRK and GRAM keeps a little back for the network fee.
   const maxAmount =
     balance == null || !fromChain || !fromToken
       ? null
@@ -635,7 +672,9 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
         ? balance
         : fromChain.type === 'STARKNET' && balance > STRK_FEE_RESERVE
           ? balance - STRK_FEE_RESERVE
-          : null;
+          : fromChain.type === 'TON' && balance > GRAM_FEE_RESERVE
+            ? balance - GRAM_FEE_RESERVE
+            : null;
 
   return (
     <div className="br-root">
@@ -735,6 +774,16 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                   onChange={(e) => update({ nearApiKey: e.target.value })}
                 />
               </label>
+              <label className="br-settings__key">
+                {t('Relay API key')}
+                <input
+                  className="br-input"
+                  type="password"
+                  placeholder={t('From dashboard.relay.link — lifts its quote limit')}
+                  value={settings.relayApiKey ?? ''}
+                  onChange={(e) => update({ relayApiKey: e.target.value })}
+                />
+              </label>
             </div>
           )}
 
@@ -775,7 +824,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                     <button
                       type="button"
                       className="br-link br-max"
-                      title={maxAmount < balance ? t('Keeps 1 {symbol} for the network fee', { symbol: fromToken.symbol }) : undefined}
+                      title={maxAmount < balance ? t('Keeps {amount} {symbol} for the network fee', { amount: formatAmount(balance - maxAmount, fromToken.decimals), symbol: fromToken.symbol }) : undefined}
                       onClick={() => {
                         const text = formatUnits(maxAmount, fromToken.decimals);
                         setAmountText(text);
@@ -1021,11 +1070,19 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                     swapBlocker={
                       request.fromChain.type === 'STARKNET'
                         ? starknetBlocker(request)
-                        : viewOnly
-                          ? t('This wallet is view only — reconnect it (Exchange → Wallet Connect) to swap')
-                          : executionBlocker(route, request, WALLET_CHAINS, balance)
+                        : request.fromChain.type === 'TON'
+                          ? tonBlocker(request)
+                          : viewOnly
+                            ? t('This wallet is view only — reconnect it (Exchange → Wallet Connect) to swap')
+                            : executionBlocker(route, request, WALLET_CHAINS, balance)
                     }
-                    onSwap={() => (request.fromChain.type === 'STARKNET' ? setStarknetExecuting(route) : setExecuting(route))}
+                    onSwap={() =>
+                      request.fromChain.type === 'STARKNET'
+                        ? setStarknetExecuting(route)
+                        : request.fromChain.type === 'TON'
+                          ? setTonExecuting(route)
+                          : setExecuting(route)
+                    }
                   />
                 )}
               />
@@ -1146,6 +1203,17 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           req={request}
           onClose={(finished) => {
             setStarknetExecuting(null);
+            if (finished) setRefreshTick((n) => n + 1);
+          }}
+        />
+      )}
+
+      {tonExecuting && request && (
+        <TonPanel
+          route={tonExecuting}
+          req={request}
+          onClose={(finished) => {
+            setTonExecuting(null);
             if (finished) setRefreshTick((n) => n + 1);
           }}
         />

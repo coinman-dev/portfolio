@@ -385,7 +385,6 @@ export const RU: Record<string, string> = {
   'swaps within Solana only': 'только обмены внутри Solana',
   'swaps within Sui only': 'только обмены внутри Sui',
   'swaps within Starknet only': 'только обмены внутри Starknet',
-  'used for Starknet routes only': 'используется только для маршрутов со Starknet',
   'used for Starknet and TON routes only': 'используется только для маршрутов со Starknet и TON',
   'Fibrous router fee is {pct}% — not used': 'Комиссия роутера Fibrous {pct}% — не используется',
   'Fibrous router fee (taken on-chain)': 'Комиссия роутера Fibrous (берётся в сети)',
@@ -404,7 +403,8 @@ export const RU: Record<string, string> = {
   'Rhino.fi fee': 'комиссия Rhino.fi',
   'network costs': 'расходы сети',
   'about 0.06%, read from each quote; Starknet and TON routes — site': 'около 0,06%, берётся из каждой котировки; маршруты со Starknet и TON — на сайте',
-  '0.07% + network costs, read from each quote; Starknet routes — site': '0,07% + расходы сети, берётся из каждой котировки; маршруты со Starknet — на сайте',
+  '0.07% + network costs, read from each quote; Starknet and TON routes — site':
+    '0,07% + расходы сети, берётся из каждой котировки; маршруты со Starknet и TON — на сайте',
   '0.1%, read from each quote; within Starknet only — swap here through OneKey':
     '0,1%, берётся из каждой котировки; только внутри Starknet — обмен здесь через OneKey',
   'With the memo (MemoData)': 'С memo (поле MemoData)',
@@ -512,7 +512,7 @@ export const RU: Record<string, string> = {
   'Swap in OneKey': 'Обменять в OneKey',
   'connect OneKey first: Exchange → Connect wallet → OneKey': 'сначала подключите OneKey: Exchange → Connect wallet → OneKey',
   'the Starknet address above is not your OneKey account': 'адрес Starknet выше — не ваш счёт OneKey',
-  'Keeps 1 {symbol} for the network fee': 'Оставляет 1 {symbol} на комиссию сети',
+  'Keeps {amount} {symbol} for the network fee': 'Оставляет {amount} {symbol} на комиссию сети',
   'Connect OneKey': 'Подключить OneKey',
   'EVM networks': 'сети EVM',
   'No wallets connected yet.': 'Кошельки ещё не подключены.',
@@ -605,4 +605,74 @@ export const RU: Record<string, string> = {
   'deposit address': 'адрес депозита',
   'NEAR Intents did not accept the API key: check it in Best Rate settings (gear)':
     'NEAR Intents не принял API-ключ: проверьте его в настройках Best Rate (шестерёнка)',
+  // TON: STON.fi (Omniston), swap.coffee, DeDust; Relay's key
+  'used for TON routes only': 'используется только для маршрутов с TON',
+  'swaps within TON only': 'только обмены внутри TON',
+  'Omniston, filled by a resolver': 'Omniston, исполняет резолвер',
+  'Omniston fee': 'комиссия Omniston',
+  'none within TON; 0.1% between TON and other networks — site':
+    'нет внутри TON; 0,1% между TON и другими сетями — на сайте',
+  'none (pool fees are in the price); within TON only — swap here through OneKey':
+    'нет (комиссии пулов уже в цене); только внутри TON — обмен здесь через OneKey',
+  'the amount is over its current limit': 'сумма больше его текущего лимита',
+  'Relay API key': 'API-ключ Relay',
+  'From dashboard.relay.link — lifts its quote limit': 'С dashboard.relay.link — снимает лимит на котировки',
+  'Relay limits quotes without an API key: wait a minute, or add a free key in Best Rate settings (gear)':
+    'Relay ограничивает котировки без API-ключа: подождите минуту или добавьте бесплатный ключ в настройках Best Rate (шестерёнка)',
+  'Relay did not accept the API key: check it in Best Rate settings (gear)':
+    'Relay не принял API-ключ: проверьте его в настройках Best Rate (шестерёнка)',
+  // Swaps from TON signed in OneKey
+  '{service} refunded the deposit to your account.': '{service} вернул депозит на ваш счёт.',
+  'OneKey did not answer in 5 minutes. If you confirmed it there, check the account in OneKey before trying again.':
+    'OneKey не ответил за 5 минут. Если вы подтвердили обмен в нём, сначала проверьте счёт в OneKey, а потом пробуйте снова.',
+  'sends; refunds come here too': 'отправляет; сюда же придёт возврат',
+  'The dry run could not be made ({error}), and without it this route is not signed here. Try again in a minute.':
+    'Пробный прогон не удался ({error}), а без него этот маршрут здесь не подписывается. Попробуйте через минуту.',
+  'The dry run could not be made ({error}); the contract and the amount were checked.':
+    'Пробный прогон не удался ({error}); контракт и сумма проверены.',
+  'Dry run from your account: the deposit goes through.':
+    'Пробный прогон с вашего счёта: депозит проходит.',
+  'Gas about {amount} GRAM.': 'Газ около {amount} GRAM.',
+  'Sent. Waiting for {service} to pay out… You can close this window; the history follows it.':
+    'Отправлено. Ждём выплату от {service}… Окно можно закрыть, за обменом проследит история.',
+  'Sent. Waiting for TON to finish the swap… You can close this window; the history follows it.':
+    'Отправлено. Ждём, пока TON завершит обмен… Окно можно закрыть, за обменом проследит история.',
+  'The token did not say which wallet it pays to.':
+    'Токен не сообщил, на какой кошелёк он приходит.',
+  'The service returned a transaction that cannot be read.':
+    'Сервис вернул транзакцию, которую не удалось прочитать.',
+  'Relay takes only GRAM from TON': 'Relay принимает из TON только GRAM',
+  'Relay asks to deposit to an address that is not its TON contract.':
+    'Relay просит отправить депозит на адрес, который не является его контрактом в TON.',
+  'The transaction is for another amount.': 'Транзакция на другую сумму.',
+  'Not enough GRAM: the swap attaches {needed} for the contracts (most of the gas comes back), the wallet holds {held}.':
+    'Не хватает GRAM: обмен прикладывает {needed} для контрактов (большая часть газа возвращается), в кошельке {held}.',
+  'The transaction would spend a token that is not being sold.':
+    'Транзакция потратила бы токен, который вы не продаёте.',
+  'the wallet cannot send it — not enough GRAM for the amount and gas':
+    'кошелёк не может её отправить — не хватает GRAM на сумму и газ',
+  'part of the route would not go through': 'часть маршрута не прошла бы',
+  'less than the minimum would arrive': 'пришло бы меньше минимума',
+  'This TON account has not sent anything yet. Send any small amount from it in OneKey first, then swap here.':
+    'С этого счёта TON ещё ничего не отправляли. Сначала отправьте с него в OneKey любую небольшую сумму, потом меняйте здесь.',
+  'Relay\'s own contract on TON; the amount is exact': 'контракт самого Relay в TON; сумма точная',
+  'chosen by {service}; the dry run below shows what comes back':
+    'выбран {service}; что вернётся, показывает пробный прогон ниже',
+  'your own {symbol} wallet; it sends exactly the amount':
+    'ваш собственный кошелёк {symbol}; он отправит ровно эту сумму',
+  'the wallet did not send it': 'кошелёк её не отправил',
+  'the swap did not go through; TON contracts send the coins back, less the gas':
+    'обмен не прошёл; контракты TON возвращают монеты за вычетом газа',
+  'only part of the route went through; the rest comes back to the wallet':
+    'прошла только часть маршрута; остальное возвращается в кошелёк',
+  'reload the CoinMan tab in OneKey first: signing TON needs its new version':
+    'сначала обновите вкладку CoinMan в OneKey: для подписи TON нужна её новая версия',
+  'get the TON address from OneKey first (the link under the address field)':
+    'сначала получите адрес TON из OneKey (ссылка под полем адреса)',
+  'the TON address above is not your OneKey account': 'адрес TON выше — не ваш счёт OneKey',
+  'a swap within TON is paid to the same account': 'обмен внутри TON приходит на тот же счёт',
+  "The best route of {service} would not go through in the dry run; this one goes through the pair's own pools, so the amount may be lower than in the list.":
+    'Лучший маршрут {service} не прошёл пробный прогон; этот идёт через пулы самой пары, поэтому сумма может быть меньше, чем в списке.',
+  'the TON node does not answer now': 'узел TON сейчас не отвечает',
+  '{service} does not answer now': '{service} сейчас не отвечает',
 };

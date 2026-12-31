@@ -78,8 +78,8 @@ export const starknetAddress = (address: string) =>
   `0x${address.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
 
 /**
- * TON, missing from LI.FI as well. Its coin was renamed Gram (GRAM) in 2026;
- * wallets and OneKey still say TON, so the app does too. Relay, NEAR Intents
+ * TON, missing from LI.FI as well. The network is still TON; its coin was
+ * renamed from Toncoin (TON) to Gram (GRAM) on 15 June 2026. Relay, NEAR Intents
  * and Layerswap quote it; prices come from DefiLlama.
  */
 export const TON_CHAIN_ID = 30000000000007;
@@ -89,7 +89,7 @@ export const TON_CHAIN: BrChain = {
   name: 'TON',
   type: 'TON',
   logo: `${CG_IMAGES}/17980/standard/ton_symbol.png`,
-  nativeSymbol: 'TON',
+  nativeSymbol: 'GRAM',
   nativeAddress: 'ton',
   explorer: 'https://tonviewer.com',
 };
@@ -415,13 +415,59 @@ async function starknetTokens(): Promise<BrToken[]> {
   return sortTokens(tokens, STARKNET_CHAIN);
 }
 
-/** The TON coins the services here bridge (USDT is the jetton NEAR Intents, Relay and Layerswap list). */
+/** The TON coins the services here bridge (USDT is the jetton NEAR Intents, Rhino.fi and Layerswap list); other jettons come from STON.fi. */
 const TON_TOKENS: Array<[symbol: string, name: string, address: string, decimals: number, coingeckoId: string, logo: string]> = [
-  ['TON', 'Toncoin (now Gram)', 'ton', 9, 'the-open-network', `${CG_IMAGES}/17980/standard/ton_symbol.png`],
+  ['GRAM', 'Gram (formerly Toncoin, TON)', 'ton', 9, 'the-open-network', `${CG_IMAGES}/17980/standard/ton_symbol.png`],
   ['USDT', 'Tether USD', 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs', 6, 'tether', `${CG_IMAGES}/325/standard/Tether.png`],
 ];
 
+const STONFI_API = 'https://api.ston.fi/v1';
+
+/**
+ * A jetton from STON.fi's list. "default_symbol" is STON.fi's own mark that
+ * the token really is what its ticker says; others are shown as unverified.
+ */
+function stonfiToken(asset: any): BrToken | null {
+  const meta = asset?.meta ?? asset ?? {};
+  const address = String(asset?.contract_address ?? '');
+  const decimals = Number(meta.decimals);
+  if (asset?.kind !== 'Jetton' || !tonAccount(address) || !meta.symbol || !Number.isInteger(decimals)) return null;
+  const tags: string[] = Array.isArray(asset.tags) ? asset.tags : [];
+  const bad = asset.blacklisted === true || asset.deprecated === true || tags.some((tag) => /blacklist|scam|deprecated/.test(tag));
+  return {
+    chainId: TON_CHAIN_ID,
+    address,
+    symbol: String(meta.symbol),
+    name: String(meta.display_name ?? meta.symbol),
+    decimals,
+    logo: meta.image_url || undefined,
+    priceUSD: Number(asset.dex_price_usd) || 0,
+    status: bad ? 'flagged' : tags.includes('default_symbol') ? 'verified' : 'unverified',
+    coinKey: String(meta.symbol).toUpperCase(),
+  };
+}
+
+/** Jettons with enough liquidity on STON.fi to swap; none when it does not answer (the two main coins stay). */
+async function stonfiJettons(): Promise<BrToken[]> {
+  try {
+    const res = await fetch(`${STONFI_API}/assets/query`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ condition: 'asset:liquidity:very_high | asset:liquidity:high | asset:liquidity:medium' }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const known = new Set(TON_TOKENS.map(([, , address]) => tonAccount(address)));
+    return (((await res.json())?.asset_list ?? []) as any[])
+      .map(stonfiToken)
+      .filter((token): token is BrToken => !!token && !known.has(tonAccount(token.address)));
+  } catch (err) {
+    console.warn('[BestRate] TON token list unavailable:', err);
+    return [];
+  }
+}
+
 async function tonTokens(): Promise<BrToken[]> {
+  const jettons = stonfiJettons();
   const prices = new Map<string, number>();
   try {
     const ids = TON_TOKENS.map(([, , , , id]) => `coingecko:${id}`).join(',');
@@ -432,7 +478,7 @@ async function tonTokens(): Promise<BrToken[]> {
   } catch (err) {
     console.warn('[BestRate] TON prices unavailable:', err);
   }
-  return TON_TOKENS.map(([symbol, name, address, decimals, id, logo]) => ({
+  const main = TON_TOKENS.map(([symbol, name, address, decimals, id, logo]) => ({
     chainId: TON_CHAIN_ID,
     address,
     symbol,
@@ -443,6 +489,7 @@ async function tonTokens(): Promise<BrToken[]> {
     status: 'verified' as const,
     coinKey: symbol,
   }));
+  return sortTokens([...main, ...(await jettons)], TON_CHAIN);
 }
 
 export function fetchTokens(chainId: number): Promise<BrToken[]> {
@@ -476,7 +523,11 @@ export async function fetchToken(chainId: number, address: string): Promise<BrTo
   }
   if (chainId === TON_CHAIN_ID) {
     const wanted = tonAccount(address);
-    return (await fetchTokens(chainId)).find((t) => !!wanted && tonAccount(t.address) === wanted) ?? null;
+    if (!wanted) return null;
+    const listed = (await fetchTokens(chainId)).find((t) => tonAccount(t.address) === wanted);
+    if (listed) return listed;
+    const res = await fetch(`${STONFI_API}/assets/${encodeURIComponent(address.trim())}`);
+    return res.ok ? stonfiToken((await res.json())?.asset) : null;
   }
   if (extraOf(chainId)) {
     return (await fetchTokens(chainId)).find((t) => t.address === address.trim().toLowerCase()) ?? null;

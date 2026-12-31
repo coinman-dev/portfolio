@@ -105,7 +105,9 @@ export function starknetAccountId(address: string): string {
 export const COINMAN_CHAIN = 'coinman:onekey';
 /** The namespace needs an account; the page stands for itself. */
 export const COINMAN_ACCOUNT = `${COINMAN_CHAIN}:page`;
-export const COINMAN_METHODS = ['coinman_networks', 'coinman_connectNetwork'];
+/** Signs and sends a TON transaction; pages published before 2027 do not have it. */
+export const TON_SEND_METHOD = 'coinman_sendTon';
+export const COINMAN_METHODS = ['coinman_networks', 'coinman_connectNetwork', TON_SEND_METHOD];
 export const COINMAN_EVENTS = ['coinman_accountChanged'];
 export const COINMAN_NAMESPACE = {
   chains: [COINMAN_CHAIN],
@@ -131,7 +133,7 @@ export const ONEKEY_NETWORKS: Array<{ id: OneKeyNetwork; name: string; symbol: s
   { id: 'tron', name: 'Tron', symbol: 'TRX' },
   { id: 'bitcoin', name: 'Bitcoin', symbol: 'BTC' },
   { id: 'sui', name: 'Sui', symbol: 'SUI' },
-  { id: 'ton', name: 'TON', symbol: 'TON' },
+  { id: 'ton', name: 'TON', symbol: 'GRAM' },
   { id: 'aptos', name: 'Aptos', symbol: 'APT' },
   { id: 'cardano', name: 'Cardano', symbol: 'ADA' },
   { id: 'cosmos', name: 'Cosmos Hub', symbol: 'ATOM' },
@@ -146,6 +148,21 @@ export const isOneKeyNetwork = (value: unknown): value is OneKeyNetwork =>
 export interface NetworkAccount {
   network: OneKeyNetwork;
   address: string;
+}
+
+/** One message of a TON transaction: a user-friendly address, nanocoins, the payload cell (base64). */
+export interface TonMessage {
+  address: string;
+  amount: string;
+  payload?: string;
+}
+
+/** `coinman_sendTon` params; the answer is `{ boc }`, the signed message. */
+export interface SendTonParams {
+  account: string;
+  messages: TonMessage[];
+  /** Unix seconds: after it the network drops the transaction. */
+  validUntil: number;
 }
 
 /** `coinman_networks` answer: what OneKey offers here and the accounts already given. */

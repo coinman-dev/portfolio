@@ -220,11 +220,10 @@ export function recordDeposit(input: {
 }
 
 /**
- * A swap within Starknet signed through OneKey: written down once OneKey
- * returns the transaction (approval and swap go out together), then updated
- * with its outcome.
+ * A swap signed through OneKey on Starknet or TON: written down once OneKey
+ * returns the transaction, then updated with its outcome.
  */
-export function recordStarknetSwap(input: {
+export function recordOneKeySwap(input: {
   provider: ProviderId;
   providerName: string;
   via: string;
@@ -234,6 +233,9 @@ export function recordStarknetSwap(input: {
   expected: bigint;
   min: bigint;
   hash: string;
+  /** Another network's receiver; the account itself when left out. */
+  receiver?: string;
+  statusRef?: StatusRef;
 }): SwapRecord {
   const { req } = input;
   const record: SwapRecord = {
@@ -261,10 +263,10 @@ export function recordStarknetSwap(input: {
       min: input.min.toString(),
     },
     user: input.account,
-    receiver: input.account,
+    receiver: input.receiver ?? input.account,
     txs: [{ step: 'swap', hash: input.hash }],
     explorer: req.fromChain.explorer,
-    statusRef: { kind: 'none' },
+    statusRef: input.statusRef ?? { kind: 'none' },
     status: 'pending',
   };
   void saveRecord(record);

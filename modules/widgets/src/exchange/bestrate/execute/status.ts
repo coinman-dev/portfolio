@@ -2,6 +2,7 @@ import { StatusRef } from './plan';
 import { thorlikeConfig, thorlikeTxStatus } from '../providers/thorlike';
 import { acrossStatusUrl } from '../providers/across';
 import { nearStatus } from '../providers/near';
+import { tonTxState } from './ton';
 import { tr } from '../i18n';
 
 export type DeliveryState = 'pending' | 'done' | 'refunded' | 'failed';
@@ -74,6 +75,8 @@ async function checkOnce(ref: StatusRef, hash: string, signal: AbortSignal): Pro
       const cfg = thorlikeConfig(ref.provider);
       return cfg ? thorlikeTxStatus(cfg, hash, signal) : { state: 'pending' };
     }
+    case 'ton':
+      return tonTxState(hash, ref, signal);
     case 'near': {
       const { status } = await nearStatus(ref.depositAddress, ref.depositMemo, signal);
       if (status === 'SUCCESS') return { state: 'done' };

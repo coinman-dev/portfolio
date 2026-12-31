@@ -1,11 +1,11 @@
 import { BrChain, BrToken, NoRoute, Provider, QuoteRequest } from '../types';
 import { tr } from '../i18n';
-import { STARKNET_CHAIN_ID } from '../catalog';
-import { baseUnits, getJson, humanAmount, isNativeToken, sameAddress, sameChain, touchesStarknet } from './common';
+import { STARKNET_CHAIN_ID, TON_CHAIN_ID } from '../catalog';
+import { baseUnits, getJson, humanAmount, isNativeToken, sameAddress, sameChain, touchesStarknet, touchesTon } from './common';
 
 /**
- * Rhino.fi: bridges stablecoins, ETH and WBTC between Starknet, the EVM
- * chains, Solana and Tron from its own liquidity. Its public quote needs no
+ * Rhino.fi: bridges stablecoins, ETH and WBTC between Starknet, TON (USDT
+ * only), the EVM chains, Solana and Tron from its own liquidity. Its public quote needs no
  * key; every fee is taken out of the amount received. Signed on app.rhino.fi.
  */
 const RHINO_API = 'https://api.rhino.fi/bridge';
@@ -14,6 +14,7 @@ const ZERO = '0x0000000000000000000000000000000000000000';
 /** LI.FI chain ids of the non-EVM chains in Rhino's config. */
 const NON_EVM: Record<string, number> = {
   STARKNET: STARKNET_CHAIN_ID,
+  TON: TON_CHAIN_ID,
   SOLANA: 1151111081099710,
   TRON: 728126428,
 };
@@ -49,7 +50,7 @@ export const rhinoProvider: Provider = {
   id: 'rhino',
   name: 'Rhino.fi',
   async quote(req: QuoteRequest, signal) {
-    if (!touchesStarknet(req)) throw new NoRoute(tr('used for Starknet routes only'));
+    if (!touchesStarknet(req) && !touchesTon(req)) throw new NoRoute(tr('used for Starknet and TON routes only'));
     if (sameChain(req)) throw new NoRoute(tr('cross-chain only'));
     const all = await rhinoConfigs(signal);
     const chainIn = chainKey(all, req.fromChain);
