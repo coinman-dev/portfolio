@@ -1,6 +1,6 @@
 # Best Rate
 
-**Exchange → Best Rate** asks 23 exchange and bridge services at once and
+**Exchange → Best Rate** asks 24 exchange and bridge services at once and
 shows their offers side by side, best first.
 
 ![Best Rate](../images/en/best-rate.png)
@@ -8,7 +8,8 @@ shows their offers side by side, best first.
 Services: LI.FI, Bungee/Socket, Relay, KyberSwap, CoW Protocol, deBridge,
 NEAR Intents, Maya Protocol, THORChain, Across, SushiSwap, Velora, Jupiter,
 Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
-swap.coffee and DeDust, plus a LlamaSwap link for swaps within one EVM network.
+swap.coffee, DeDust and Tenet (USDT0), plus a LlamaSwap link for swaps within
+one EVM network.
 
 Networks and coins: EVM networks, Solana, Tron, Sui, Starknet and TON, and
 native BTC, DASH, ZEC, LTC, DOGE, BCH and XRP.
@@ -28,7 +29,8 @@ real, but to swap you need a wallet (or, for coins sent by hand, a receiving
 address).
 
 **Send to another address** — the coins are sent to an address you type
-instead of your wallet.
+instead of your wallet, on any network. Swaps within TON and Starknet are paid
+to the signing account only. On a service's own site enter the receiver again.
 
 **GRAM and TON.** The coin of the TON network was called Toncoin (TON) until
 June 2026; now it is Gram (GRAM), and the network is still TON. A search for
@@ -36,6 +38,22 @@ June 2026; now it is Gram (GRAM), and the network is still TON. A search for
 DeDust; to and from other networks through STON.fi, Relay and, for USDT,
 Rhino.fi. TONCOIN on Ethereum and BNB Chain is a wrapped token with a
 price of its own — for the coin itself choose the **TON** network.
+
+**USDT between networks.** Tenet (called USDT0 until December 2026) is Tether's
+own network: USDT goes from Ethereum or Arbitrum to TON, Tron, Celo or each
+other through Tether's pools, for 0.03% and a delivery fee in the source coin.
+It is signed from your EVM wallet; TON takes about 4 minutes from Ethereum. A
+pool pays out only what it holds, so the limit changes. Send to your own wallet:
+exchanges on TON need a memo, and a swap cannot add one.
+
+**Large amounts.** When no service takes the whole amount, Best Rate looks for a
+smaller one that has a route and offers to set it. For USDT from Ethereum or
+Arbitrum to a coin on TON it also offers **In two steps**: first USDT to TON
+through Tenet, signed in your EVM wallet, then the coin inside TON, signed in
+OneKey. The card shows the total loss and, when the second step moves the price,
+what it gives in parts. The TON account needs about 1 GRAM for gas and must have
+sent something before. Between the steps you hold USDT on TON; the second step
+waits above the routes until you make it or put it away.
 
 **The wallet button** at the top picks the addresses to use: WalletConnect
 wallets, OneKey networks, Dash Core addresses, and **My addresses** — your
