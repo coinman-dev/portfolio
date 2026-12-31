@@ -10,7 +10,7 @@ import { SimulationResult, simulatePlan } from './execute/simulate';
 import { RunProgress, RunStep, pendingApprovals, runPlan } from './execute/run';
 import { Delivery, watchDelivery } from './execute/status';
 import { explainRevert, readBalance } from './execute/balance';
-import { SwapRecorder } from './history';
+import { NextSwap, SwapRecorder } from './history';
 import { formatAmount, formatExchangeRates, formatUSD, shortAddress } from './format';
 import { tr, useT } from './i18n';
 
@@ -31,6 +31,8 @@ interface ExecutePanelProps {
   route: RankedRoute;
   req: QuoteRequest;
   onClose: (finished: boolean) => void;
+  /** Set when this is the first of two swaps. */
+  next?: NextSwap;
 }
 
 export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
@@ -136,7 +138,7 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
       return;
     }
     setPhase('running');
-    const recorder = new SwapRecorder(current, req);
+    const recorder = new SwapRecorder(current, req, props.next);
     try {
       const hash = await runPlan(current, req, (p) => {
         setProgress((prev) => ({ ...prev, [p.step]: p }));
@@ -191,6 +193,7 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
       <div className="br-modal__panel br-exec" onMouseDown={(e) => e.stopPropagation()}>
         <div className="br-modal__head">
           <h3>
+            {props.next && `${t('Step 1 of 2')} · `}
             {route.providerName} · {req.fromToken.symbol} → {req.toToken.symbol}
           </h3>
           <button
@@ -349,6 +352,7 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
         {phase === 'done' && (
           <div className="br-exec__sim br-ok">
             {t('Done — the funds have arrived.')} {txLink(swapHash ?? undefined)}
+            {props.next && <> {t('Close this window: the second step is offered above the routes.')}</>}
           </div>
         )}
         {phase === 'refunded' && (

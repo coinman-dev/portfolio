@@ -1,5 +1,6 @@
 import { NoRoute, Provider, ProviderId, QuoteRequest, RouteQuote } from './types';
 import { amountUSD } from './providers/common';
+import { tr } from './i18n';
 import { lifiProvider, jumperUrl } from './providers/lifi';
 import { socketProvider } from './providers/socket';
 import { relayProvider } from './providers/relay';
@@ -21,11 +22,13 @@ import { fibrousProvider } from './providers/fibrous';
 import { ekuboProvider } from './providers/ekubo';
 import { stonfiProvider } from './providers/stonfi';
 import { dedustProvider, swapCoffeeProvider } from './providers/tondex';
+import { tenetProvider } from './providers/tenet';
 
 export const PROVIDERS: Provider[] = [
   socketProvider,
   relayProvider,
   acrossProvider,
+  tenetProvider,
   kyberswapProvider,
   veloraProvider,
   sushiProvider,
@@ -59,6 +62,7 @@ export const PROVIDER_FEES: Record<ProviderId, string> = {
   maya: 'none; pool and outbound fees are in the price',
   thorchain: 'none; pool and outbound fees are in the price',
   across: "none; the relayer's capital fee is about 0.01%",
+  tenet: '0.03% and the delivery fee; USDT from Ethereum and Arbitrum to TON, Tron, Celo and each other',
   velora: 'none, same chain only',
   sushi: 'none, same chain only',
   jupiter: 'none (Metis), within Solana only — site',
@@ -136,6 +140,55 @@ export async function searchRoutes(
     })
   );
   return { routes, failures };
+}
+
+/** Reasons that speak of the size: the same service may do a smaller swap. */
+const isAboutSize = (reason: string) =>
+  /liquidit|no quote|no route|too (large|big|high)|greater than|exceed|at most|over its current limit|price impact/i.test(reason) ||
+  [tr('no route'), tr('the amount is over its current limit')].includes(reason);
+/** Shares of the amount asked for, one after another, until something answers. */
+const SMALLER = [2n, 4n, 10n];
+
+/** Three significant digits: 12,487.31 → 12,400. */
+function roundDown(amount: bigint): bigint {
+  const digits = amount.toString().length;
+  const unit = digits > 3 ? 10n ** BigInt(digits - 3) : 1n;
+  return (amount / unit) * unit;
+}
+
+/**
+ * When nothing takes the whole amount: the largest share of it (a half, a
+ * quarter, a tenth) that some service does swap. Only services that refused
+ * over the size are asked again; `busy` names one that limits requests now.
+ */
+export interface Smaller {
+  found: { amount: bigint; route: RankedRoute } | null;
+  busy: string | null;
+}
+
+export async function largestRoute(
+  req: QuoteRequest,
+  failures: Failure[],
+  capPct: number,
+  signal: AbortSignal
+): Promise<Smaller> {
+  let busy: string | null = null;
+  const again = PROVIDERS.filter((p) => failures.some((f) => f.provider === p.id && isAboutSize(f.reason)));
+  if (!again.length) return { found: null, busy };
+  for (const share of SMALLER) {
+    const smaller = { ...req, amount: roundDown(req.amount / share) };
+    if (smaller.amount <= 0n || signal.aborted) break;
+    const found = await Promise.allSettled(
+      again.map((p) => p.quote(smaller, AbortSignal.any([signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)])))
+    );
+    found.forEach((r, i) => {
+      if (r.status === 'rejected' && /too many requests|limits quotes/i.test(String(r.reason?.message))) busy = again[i].name;
+    });
+    const { ranked } = rankRoutes(found.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])), smaller, capPct);
+    const route = ranked.find((r) => !r.suspicious && !r.heavyLoss && !r.estimateOnly);
+    if (route) return { found: { amount: smaller.amount, route }, busy: null };
+  }
+  return { found: null, busy };
 }
 
 export type Badge = 'recommended' | 'best' | 'zero-fee';

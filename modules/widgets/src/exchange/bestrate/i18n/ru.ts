@@ -670,9 +670,73 @@ export const RU: Record<string, string> = {
   'get the TON address from OneKey first (the link under the address field)':
     'сначала получите адрес TON из OneKey (ссылка под полем адреса)',
   'the TON address above is not your OneKey account': 'адрес TON выше — не ваш счёт OneKey',
-  'a swap within TON is paid to the same account': 'обмен внутри TON приходит на тот же счёт',
+  'a swap within {chain} is paid to the same account': 'обмен внутри {chain} приходит на тот же счёт',
   "The best route of {service} would not go through in the dry run; this one goes through the pair's own pools, so the amount may be lower than in the list.":
     'Лучший маршрут {service} не прошёл пробный прогон; этот идёт через пулы самой пары, поэтому сумма может быть меньше, чем в списке.',
   'the TON node does not answer now': 'узел TON сейчас не отвечает',
   '{service} does not answer now': '{service} сейчас не отвечает',
+  // Tenet (USDT0)
+  'moves USDT only': 'переводит только USDT',
+  'at most {amount} USDT to {chain} right now': 'сейчас не больше {amount} USDT в {chain}',
+  'its pool on {chain} is empty right now': 'его пул в {chain} сейчас пуст',
+  "Tether's USDT pools": 'пулы USDT от Tether',
+  'Tenet fee': 'комиссия Tenet',
+  'LayerZero delivery, {amount} {symbol}': 'доставка LayerZero, {amount} {symbol}',
+  '0.03% and the delivery fee; USDT from Ethereum and Arbitrum to TON, Tron, Celo and each other':
+    '0,03% и плата за доставку; USDT из Ethereum и Arbitrum в TON, Tron, Celo и друг в друга',
+  'Not for exchange deposits: on {chain} they need a memo or tag, and a swap cannot add one. Use a wallet of your own.':
+    'Не для депозита на биржу: в {chain} ей нужен memo или тег, а обмен его добавить не может. Указывайте свой кошелёк.',
+  "On a service's own site, enter this receiver there too.": 'На сайте сервиса укажите этого получателя ещё раз.',
+  // Two swaps in a row; smaller amounts
+  'In two steps': 'В два шага',
+  'two swaps in a row, both signed here': 'два обмена подряд, оба подписываются здесь',
+  'Shows both steps before anything is signed': 'Покажет оба шага до любой подписи',
+  'Two steps': 'Два шага',
+  "{amount} {symbol} from {chain} to TON through Tether's pools: {received} USDT arrive":
+    '{amount} {symbol} из {chain} в TON через пулы Tether: придёт {received} USDT',
+  'your {chain} wallet': 'ваш кошелёк {chain}',
+  'USDT to {symbol} inside TON with {service}': 'USDT в {symbol} внутри TON через {service}',
+  'OneKey': 'OneKey',
+  'Total loss': 'Общая потеря',
+  'The second step moves the price. In {count} parts of {amount} USDT with pauses it gives up to {total} {symbol} (loss {loss}%), if the price returns between them.':
+    'Второй шаг сдвигает цену. Если разбить его на {count} частей по {amount} USDT с паузами, выйдет до {total} {symbol} (потеря {loss}%), если цена успевает вернуться.',
+  'Step 1 of 2': 'Шаг 1 из 2',
+  'Tenet, signed in your {chain} wallet, about {time}':
+    'Tenet, подпись в вашем кошельке {chain}, около {time}',
+  'Step 2 of 2': 'Шаг 2 из 2',
+  '{service}, signed in OneKey; quoted anew at that moment':
+    '{service}, подпись в OneKey; цена будет запрошена заново',
+  'or in parts of {amount}': 'или частями по {amount}',
+  'receives the USDT and makes the second swap': 'получает USDT и делает второй обмен',
+  'Between the steps you hold USDT on TON: you can stop there, and the price of {symbol} can move by the second step.':
+    'Между шагами у вас USDT в TON: на этом можно остановиться. Цена {symbol} ко второму шагу может измениться.',
+  'Checking your TON account…': 'Проверяю ваш счёт TON…',
+  'The TON account could not be checked: {error}.': 'Не удалось проверить счёт TON: {error}.',
+  'The second step needs about 1 GRAM on the TON account for gas (most of it comes back); it has {amount}. Get a little GRAM first, for example 20 USDT through Relay.':
+    'Для второго шага на счёте TON нужно около 1 GRAM на газ (большая часть вернётся), сейчас там {amount}. Сначала получите немного GRAM, например обменяйте 20 USDT через Relay.',
+  'Start with step 1': 'Начать с шага 1',
+  'Step 1 of 2 is under way': 'Шаг 1 из 2 выполняется',
+  '{amount} USDT are going to {address} on TON; the second step opens when they arrive.':
+    '{amount} USDT идут на {address} в TON; второй шаг откроется, когда они придут.',
+  'Step 2 of 2: swap USDT into {symbol}': 'Шаг 2 из 2: обменяйте USDT на {symbol}',
+  '{amount} USDT are on your TON account {address}.':
+    'На вашем счёте TON {address} лежит {amount} USDT.',
+  'A part: {amount} USDT': 'Часть: {amount} USDT',
+  'All: {amount} USDT': 'Всё: {amount} USDT',
+  'Put away; the USDT stay on your account': 'Убрать; USDT останутся на вашем счёте',
+  'A smaller amount has a route': 'Для меньшей суммы маршрут есть',
+  '{amount} {symbol} through {service}: ≈ {out} {target}, loss {loss}%. The rest in further swaps.':
+    '{amount} {symbol} через {service}: ≈ {out} {target}, потеря {loss}%. Остальное — следующими обменами.',
+  'Set {amount}': 'Поставить {amount}',
+  'the second step pays your OneKey TON account: choose it as the receiver':
+    'второй шаг делается с вашего счёта TON в OneKey: получателем должен быть он',
+  'No service does this swap in one go at this amount.':
+    'Одним обменом такую сумму сейчас не берёт никто.',
+  'No service has a route for this pair and amount now.':
+    'Сейчас ни у кого нет маршрута для этой пары и суммы.',
+  'Looking for the largest amount that has one…': 'Ищу наибольшую сумму, для которой он есть…',
+  '{service} may take a smaller amount, but it limits requests now: press Refresh in a minute.':
+    '{service}, возможно, возьмёт меньшую сумму, но сейчас ограничивает запросы: нажмите «Обновить» через минуту.',
+  'Close this window: the second step is offered above the routes.':
+    'Закройте это окно: второй шаг появится над маршрутами.',
 };

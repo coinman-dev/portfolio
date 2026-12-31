@@ -2,7 +2,8 @@ import { decodeFunctionData, encodeFunctionData, parseAbi } from 'viem';
 import { NoRoute, ProviderId, QuoteRequest } from '../types';
 import { RankedRoute } from '../search';
 import { getJson, isNativeToken } from '../providers/common';
-import { DLN_SOURCE, allowedContracts, receiverBytes } from './contracts';
+import { DLN_SOURCE, allowedContracts } from './contracts';
+import { receiverBytes } from './address';
 import { relayHeaders, relayRefusal, relayRequestBody } from '../providers/relay';
 import { socketQuoteUrl } from '../providers/socket';
 import { kyberBuildUrl, kyberRoutesUrl } from '../providers/kyberswap';
@@ -10,6 +11,7 @@ import { debridgeChainId, debridgeCreateTxUrl } from '../providers/debridge';
 import { lifiRoutesBody, lifiToolNames } from '../providers/lifi';
 import { ThorLikeId, thorlikeConfig, thorlikeEvmSend } from '../providers/thorlike';
 import { ACROSS_SPOKE_POOLS, acrossPeriphery, acrossSwapUrl } from '../providers/across';
+import { meshQuote, meshSendData } from '../providers/tenet';
 import { VELORA_AUGUSTUS, veloraBuild, veloraPriceUrl } from '../providers/velora';
 import { sushiRouter, sushiUrl } from '../providers/sushi';
 import { TrVars, tr } from '../i18n';
@@ -23,6 +25,8 @@ export type StatusRef =
   | { kind: 'lifi'; bridge: string; fromChain: number; toChain: number }
   | { kind: 'thorlike'; provider: ThorLikeId }
   | { kind: 'across'; originChainId: number }
+  /** A LayerZero message, followed by the source transaction. */
+  | { kind: 'layerzero' }
   /** A NEAR Intents (1Click) deposit address, followed until the payout. */
   | { kind: 'near'; depositAddress: string; depositMemo?: string }
   /** A swap within TON signed in OneKey, followed by the hash of the signed message. */
@@ -56,7 +60,7 @@ export interface ExecPlan {
 const MAX_EXTRA_FEE_USD = 25;
 
 /** Services whose routes can be signed here; the rest open their site. */
-const EXECUTABLE: ProviderId[] = ['relay', 'socket', 'across', 'kyberswap', 'velora', 'sushi', 'debridge', 'lifi', 'maya', 'thorchain'];
+const EXECUTABLE: ProviderId[] = ['relay', 'socket', 'across', 'tenet', 'kyberswap', 'velora', 'sushi', 'debridge', 'lifi', 'maya', 'thorchain'];
 
 export function executionBlocker(
   route: RankedRoute,
@@ -347,6 +351,25 @@ async function acrossPlan(route: RankedRoute, req: QuoteRequest, signal: AbortSi
   };
 }
 
+/**
+ * Tenet (USDT0): the call is made here, not by a service — the pool on the
+ * source chain, the exact amount, the exact payout, the user's receiver.
+ */
+async function tenetPlan(route: RankedRoute, req: QuoteRequest): Promise<ExecPlan> {
+  const quote = await meshQuote(req, req.toAddress!);
+  // LayerZero's price moves with gas; what is left over comes back to the sender.
+  const value = (quote.nativeFee * 115n) / 100n;
+  return {
+    ...baseFields(route, req),
+    spender: quote.contract,
+    tx: { to: quote.contract, data: meshSendData(req, quote, value), value },
+    extraValue: value,
+    toAmount: quote.received,
+    toAmountMin: quote.received,
+    status: { kind: 'layerzero' },
+  };
+}
+
 /** Velora: same chain only, so the simulation checks what reaches the receiver. */
 async function veloraPlan(route: RankedRoute, req: QuoteRequest, signal: AbortSignal): Promise<ExecPlan> {
   const price = await getJson(veloraPriceUrl(req), { signal });
@@ -433,6 +456,7 @@ export async function buildPlan(route: RankedRoute, req: QuoteRequest, signal: A
     velora: veloraPlan,
     sushi: sushiPlan,
     across: acrossPlan,
+    tenet: tenetPlan,
     debridge: debridgePlan,
     lifi: lifiPlan,
     maya: thorlikePlan,

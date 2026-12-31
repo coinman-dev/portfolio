@@ -12,6 +12,7 @@ import {
   Failure,
   PROVIDER_FEES,
   PROVIDERS,
+  largestRoute,
   otherSites,
   rankRoutes,
   searchRoutes,
@@ -23,7 +24,7 @@ import { canSave, savedAddresses, savedAddressOf, savedNetworkOf, SavedState } f
 import type { AccountNetwork, OneKeyStatus } from '../../onekey/coinman';
 import { cowTradeForPair } from './providers/cow';
 import { jumperPairUrl } from './providers/lifi';
-import { humanAmount, sameAddress } from './providers/common';
+import { amountUSD, humanAmount, sameAddress } from './providers/common';
 import { Logo, TokenSelect } from './TokenSelect';
 import { RouteCard, RouteSection } from './RouteCard';
 import { ExecutePanel } from './ExecutePanel';
@@ -35,7 +36,9 @@ import { NearDepositPanel } from './NearDepositPanel';
 import { setNearApiKey } from './providers/near';
 import { isDepositChain, thorlikeConfig } from './providers/thorlike';
 import { HistoryPanel } from './HistoryPanel';
-import { resumePending } from './history';
+import { NextStepBar, SmallerAmount, TwoStepCard, TwoStepPanel, firstRequest, firstRoute } from './TwoStep';
+import { twoStepFits, twoStepQuote } from './providers/twostep';
+import { NextSwap, SwapRecord, resumePending } from './history';
 import { executionBlocker } from './execute/plan';
 import { readBalance } from './execute/balance';
 import { readStarknetBalance } from './execute/starknet';
@@ -74,7 +77,7 @@ function openSite(url: string): void {
 /** Chains the wallet connection can send on. */
 const WALLET_CHAINS = wagmiConfig.chains.map((c) => c.id as number);
 /** Services whose routes get a Swap button (others only link to their site). */
-const SIGNABLE: ProviderId[] = ['relay', 'socket', 'across', 'kyberswap', 'velora', 'sushi', 'debridge', 'lifi', 'maya', 'thorchain'];
+const SIGNABLE: ProviderId[] = ['relay', 'socket', 'across', 'tenet', 'kyberswap', 'velora', 'sushi', 'debridge', 'lifi', 'maya', 'thorchain'];
 /** Services whose Starknet routes are signed here, in OneKey (Exchange → Connect wallet → OneKey). */
 const STARKNET_SIGNABLE: ProviderId[] = ['avnu', 'fibrous'];
 /** Services whose routes from TON are signed here, in OneKey. */
@@ -134,6 +137,10 @@ const DEFAULT_TO: Pick = { chainId: 42161, token: '0xaf88d065e77c8cC2239327C5EDb
 const SLIPPAGES = [10, 25, 50, 100];
 const FEE_CAPS = [0, 0.05, 0.1, FEE_CAP_PCT];
 const SEARCH_DELAY_MS = 700;
+/** Two services in a row take longer than one. */
+const TWO_STEP_TIMEOUT_MS = 30_000;
+/** Below this an empty list is about the pair, not the size. */
+const SMALLER_FROM_USD = 200;
 
 const LANGS: Lang[] = ['ru', 'en'];
 
@@ -202,6 +209,14 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const [executing, setExecuting] = useState<RankedRoute | null>(null);
   const [starknetExecuting, setStarknetExecuting] = useState<RankedRoute | null>(null);
   const [tonExecuting, setTonExecuting] = useState<RankedRoute | null>(null);
+  /** Two swaps in a row (USDT to TON, then the coin there), beside the single routes. */
+  const [twoStep, setTwoStep] = useState<{ quote: RouteQuote | null; note: string | null }>({ quote: null, note: null });
+  const [twoStepOpen, setTwoStepOpen] = useState<RankedRoute | null>(null);
+  const [firstStep, setFirstStep] = useState<{ route: RankedRoute; req: QuoteRequest; next: NextSwap } | null>(null);
+  /** With no route for the whole amount: the largest share of it that has one. */
+  const [smaller, setSmaller] = useState<{ amount: bigint; route: RankedRoute } | null>(null);
+  const [smallerPending, setSmallerPending] = useState(false);
+  const [smallerBusy, setSmallerBusy] = useState<string | null>(null);
   /** The OneKey link (Exchange → Connect wallet → OneKey): its Starknet account signs Starknet swaps. */
   const [oneKey, setOneKey] = useState<OneKeyStatus>(oneKeyLink.getStatus());
   const [networkError, setNetworkError] = useState<string | null>(null);
@@ -219,8 +234,10 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
 
   // Transfers that were still on their way at the last close are followed
   // again in the background, so their outcome lands in the history.
+  const followRef = useRef(new AbortController());
   useEffect(() => {
     const controller = new AbortController();
+    followRef.current = controller;
     void resumePending(controller.signal);
     return () => controller.abort();
   }, []);
@@ -405,9 +422,12 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     };
   }, [fromChain, fromToken, evmAddress, fromAddress, refreshTick]);
 
-  // Only an EVM receiver defaults to the wallet and so needs the "another
-  // address" box; elsewhere the typed-in address field already is the receiver.
-  const receiverChoice = toChain?.type === 'EVM';
+  // The "another address" box is for a receiver that comes by itself: from a
+  // wallet (EVM, OneKey, Dash Core, My addresses) or from the sending side of
+  // the same network. Elsewhere the typed-in address field already is the receiver.
+  const receiverChoice =
+    !!toChain &&
+    (toChain.type === 'EVM' || !!walletAddressOf(toChain) || (!!fromChain && addressKey(fromChain) === addressKey(toChain)));
   const customReceiver = receiverBox && receiverChoice;
   // A custom receiver replaces the default one; with the box ticked but the
   // field empty or wrong there is no receiver at all, so nothing can be sent.
@@ -510,6 +530,10 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     const req = requestRef.current;
     setRoutes([]);
     setFailures([]);
+    setTwoStep({ quote: null, note: null });
+    setSmaller(null);
+    setSmallerPending(false);
+    setSmallerBusy(null);
     if (!req) {
       setPending(0);
       return;
@@ -518,6 +542,13 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     const enabled = (id: ProviderId) => !disabled.has(id);
     const timer = setTimeout(() => {
       setPending(PROVIDERS.filter((p) => enabled(p.id)).length);
+      if (twoStepFits(req)) {
+        const stop = AbortSignal.any([controller.signal, AbortSignal.timeout(TWO_STEP_TIMEOUT_MS)]);
+        twoStepQuote(req, enabled, stop).then(
+          (quote) => !controller.signal.aborted && setTwoStep({ quote, note: null }),
+          (err) => !controller.signal.aborted && setTwoStep({ quote: null, note: String(err?.message ?? err) })
+        );
+      }
       void searchRoutes(req, enabled, controller.signal, (partial, left) => {
         setRoutes(partial.routes);
         setFailures(partial.failures);
@@ -526,6 +557,16 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           setUpdatedAt(new Date());
           const { ranked } = rankRoutes(partial.routes, req, settings.feeCapPct ?? FEE_CAP_PCT);
           const top = ranked.find((r) => r.badges.includes('recommended'));
+          if (!ranked.length && amountUSD(req.amount, req.fromToken) >= SMALLER_FROM_USD) {
+            setSmallerPending(true);
+            void largestRoute(req, partial.failures, settings.feeCapPct ?? FEE_CAP_PCT, controller.signal)
+              .then(({ found, busy }) => {
+                if (controller.signal.aborted) return;
+                setSmaller(found);
+                setSmallerBusy(busy);
+              })
+              .finally(() => !controller.signal.aborted && setSmallerPending(false));
+          }
           diag(
             'info',
             'BESTRATE',
@@ -550,6 +591,14 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     [routes, request, feeCap, disabled]
   );
   const bestNet = ranking?.ranked.find((r) => r.badges.includes('best'))?.netUSD;
+  // Offered when there is no single route, or when two swaps leave clearly more.
+  const twoStepRoute = useMemo(() => {
+    if (!twoStep.quote || !request) return null;
+    const { ranked } = rankRoutes([twoStep.quote], request, feeCap);
+    const route = ranked[0];
+    if (!route || route.suspicious) return null;
+    return bestNet == null || route.netUSD > bestNet * (1 + CLOSE_PCT / 100) ? { ...route, badges: [] } : null;
+  }, [twoStep.quote, request, feeCap, bestNet]);
   // Routes signable in the app first, site-only ones below; each list shows
   // its best two (from different services) until expanded.
   const [expanded, setExpanded] = useState({ here: false, deposit: false, site: false });
@@ -645,6 +694,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     if (req.fromAddress && !sameAddress(req.fromChain, req.fromAddress, oneKeyAccount)) {
       return t('the Starknet address above is not your OneKey account');
     }
+    if (customReceiver) return t('a swap within {chain} is paid to the same account', { chain: req.toChain.name });
     if (balance != null && balance < req.amount) return t('not enough {symbol} in the wallet', { symbol: req.fromToken.symbol });
     return null;
   };
@@ -659,11 +709,49 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     }
     if (!req.toAddress) return t('enter the {chain} receiver address', { chain: req.toChain.name });
     if (req.fromChain.id === req.toChain.id && !sameAddress(req.toChain, req.toAddress, account)) {
-      return t('a swap within TON is paid to the same account');
+      return t('a swap within {chain} is paid to the same account', { chain: req.toChain.name });
     }
     if (balance != null && balance < req.amount) return t('not enough {symbol} in the wallet', { symbol: req.fromToken.symbol });
     return null;
   };
+  /** Exchanges share one address on these networks and tell deposits apart by a memo or tag. */
+  const memoHint = (chain: BrChain): React.ReactNode =>
+    chain.type === 'TON' || chain.type === 'XRPL' ? (
+      <span className="br-warn">
+        {t('Not for exchange deposits: on {chain} they need a memo or tag, and a swap cannot add one. Use a wallet of your own.', {
+          chain: chain.name,
+        })}
+      </span>
+    ) : null;
+
+  /** Why the first of two swaps cannot be signed now: it needs the EVM wallet, the second one OneKey. */
+  const twoStepBlocker = (route: RankedRoute, req: QuoteRequest): string | null => {
+    if (!oneKeyReady) return t('connect OneKey first: Exchange → Connect wallet → OneKey');
+    if (!oneKey.tonReady) return t('reload the CoinMan tab in OneKey first: signing TON needs its new version');
+    if (!oneKey.accounts.ton) return t('get the TON address from OneKey first (the link under the address field)');
+    if (!req.toAddress || !sameAddress(req.toChain, req.toAddress, oneKey.accounts.ton)) {
+      return t('the second step pays your OneKey TON account: choose it as the receiver');
+    }
+    if (viewOnly) return t('This wallet is view only — reconnect it (Exchange → Wallet Connect) to swap');
+    return executionBlocker(firstRoute(route), firstRequest(req, route), WALLET_CHAINS, balance);
+  };
+
+  /** Fills the form with the second step: USDT on TON for the coin wanted at the start. */
+  const startSecond = async (record: SwapRecord, amount: bigint) => {
+    const [from, to] = await Promise.all([
+      resolveToken({ chainId: record.to.chainId, token: record.to.address }),
+      resolveToken({ chainId: record.to.chainId, token: record.next!.token }),
+    ]);
+    if (!from || !to) return;
+    const text = formatUnits(amount, from.decimals);
+    setReceiverBox(false);
+    setReceiverText('');
+    setFromToken(from);
+    setToToken(to);
+    setAmountText(text);
+    update({ from: { chainId: from.chainId, token: from.address }, to: { chainId: to.chainId, token: to.address }, amount: text });
+  };
+
   // "Max" on STRK and GRAM keeps a little back for the network fee.
   const maxAmount =
     balance == null || !fromChain || !fromToken
@@ -675,6 +763,10 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           : fromChain.type === 'TON' && balance > GRAM_FEE_RESERVE
             ? balance - GRAM_FEE_RESERVE
             : null;
+
+  const twoStepCard = (route: RankedRoute, req: QuoteRequest) => (
+    <TwoStepCard route={route} req={req} blocker={twoStepBlocker(route, req)} onStart={() => setTwoStepOpen(route)} />
+  );
 
   return (
     <div className="br-root">
@@ -911,6 +1003,10 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                   </span>
                 )}
                 <span className="br-muted">{t('Funds sent to a wrong address cannot be recovered.')}</span>
+                {memoHint(toChain)}
+                {!!sections?.site.length && (
+                  <span className="br-muted">{t("On a service's own site, enter this receiver there too.")}</span>
+                )}
               </label>
             )}
           </div>
@@ -938,6 +1034,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                   {addressKey(chain) === 'dash' && dash.configured && (
                     <span className="br-muted">{t('Or pick an address of your Dash Core wallet: the wallet button above.')}</span>
                   )}
+                  {chain.id === toChain?.id && chain.id !== fromChain?.id && memoHint(chain)}
                   {canSave(chain) &&
                     (value.trim() && !invalid ? (
                       <span className="br-muted">
@@ -1021,6 +1118,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
             </button>
           </div>
 
+          <NextStepBar onSwap={(record, amount) => void startSecond(record, amount)} />
+
           {(loadError || chainsFallback) && (
             <div className="br-warn">
               {loadError ?? t('LI.FI is not answering: networks are from the last successful load.')}{' '}
@@ -1035,9 +1134,30 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
             <div className="br-muted br-pad">
               {missingNames
                 ? t('No route yet — enter your {name} address; some services need it to quote.', { name: missingNames })
-                : t('No route under your fee limit.')}
+                : ranking?.overCap.length
+                  ? t('No route under your fee limit.')
+                  : twoStepRoute || smaller || smallerPending
+                    ? t('No service does this swap in one go at this amount.')
+                    : t('No service has a route for this pair and amount now.')}
+              {smallerPending && ` ${t('Looking for the largest amount that has one…')}`}
+              {smallerBusy &&
+                ` ${t('{service} may take a smaller amount, but it limits requests now: press Refresh in a minute.', { service: smallerBusy })}`}
             </div>
           )}
+          {smaller && request && toToken && !ranking?.ranked.length && (
+            <SmallerAmount
+              amount={smaller.amount}
+              route={smaller.route}
+              from={request.fromToken}
+              to={toToken}
+              onUse={() => {
+                const text = formatUnits(smaller.amount, request.fromToken.decimals);
+                setAmountText(text);
+                update({ amount: text });
+              }}
+            />
+          )}
+          {twoStepRoute && request && !ranking?.ranked.length && twoStepCard(twoStepRoute, request)}
           {request && missingNames && !!ranking?.ranked.length && (
             <div className="br-muted br-pad">
               {t(
@@ -1137,6 +1257,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
             </>
           )}
 
+          {twoStepRoute && request && !!ranking?.ranked.length && twoStepCard(twoStepRoute, request)}
+
           {ranking && ranking.overCap.length > 0 && (
             <details className="br-more">
               <summary>{t('Over your {cap}% fee limit ({count})', { cap: feeCap, count: ranking.overCap.length })}</summary>
@@ -1164,6 +1286,11 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                   {f.name}: {t(f.reason)}
                 </div>
               ))}
+              {twoStep.note && (
+                <div className="br-muted">
+                  {t('In two steps')}: {t(twoStep.note)}
+                </div>
+              )}
             </details>
           )}
 
@@ -1193,6 +1320,32 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           onClose={(finished) => {
             setExecuting(null);
             if (finished) setRefreshTick((n) => n + 1);
+          }}
+        />
+      )}
+
+      {twoStepOpen && request && oneKey.accounts.ton && (
+        <TwoStepPanel
+          route={twoStepOpen}
+          req={request}
+          account={oneKey.accounts.ton}
+          onClose={() => setTwoStepOpen(null)}
+          onStart={(route, req, next) => {
+            setTwoStepOpen(null);
+            setFirstStep({ route, req, next });
+          }}
+        />
+      )}
+
+      {firstStep && (
+        <ExecutePanel
+          route={firstStep.route}
+          req={firstStep.req}
+          next={firstStep.next}
+          onClose={(finished) => {
+            setFirstStep(null);
+            // Closed on the way: go on following it, the second step opens on arrival.
+            if (!finished) void resumePending(followRef.current.signal);
           }}
         />
       )}

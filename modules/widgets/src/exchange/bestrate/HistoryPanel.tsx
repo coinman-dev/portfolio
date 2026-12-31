@@ -5,6 +5,7 @@ import { formatAmount, shortAddress } from './format';
 import { intlLocale, useT } from './i18n';
 import { thorlikeConfig } from './providers/thorlike';
 import { TON_CHAIN_ID } from './catalog';
+import { layerZeroScanUrl } from './providers/tenet';
 
 const STATUS_LABELS: Record<SwapStatus, string> = {
   sending: 'Sending',
@@ -22,6 +23,7 @@ function trackerUrl(record: SwapRecord): string | null {
   const swap = record.txs.find((tx) => tx.step === 'swap');
   if (record.statusRef.kind === 'lifi' && swap) return `https://scan.li.fi/tx/${swap.hash}`;
   if (record.statusRef.kind === 'across' && swap) return `https://app.across.to/transactions`;
+  if (record.statusRef.kind === 'layerzero' && swap) return layerZeroScanUrl(swap.hash);
   if (record.statusRef.kind === 'thorlike' && swap) {
     const cfg = thorlikeConfig(record.statusRef.provider);
     if (cfg) return cfg.tracker.tx(swap.hash.replace(/^0x/i, '').toUpperCase());

@@ -41,6 +41,17 @@ export interface SwapRecord {
   statusRef: StatusRef;
   status: SwapStatus;
   detail?: string;
+  /** The first of two swaps: what to do with the USDT once they are on TON. */
+  next?: NextSwap;
+}
+
+/** The second swap still to be made, offered in Best Rate until it is done or put away. */
+export interface NextSwap {
+  token: string;
+  symbol: string;
+  /** The suggested part, when swapping all at once moves the price. */
+  part?: string;
+  closed?: boolean;
 }
 
 const LOCAL_KEY = 'coinman.exchangeHistory';
@@ -108,7 +119,8 @@ export class SwapRecorder {
 
   constructor(
     private readonly plan: ExecPlan,
-    private readonly req: QuoteRequest
+    private readonly req: QuoteRequest,
+    private readonly next?: NextSwap
   ) {}
 
   get started(): boolean {
@@ -162,6 +174,7 @@ export class SwapRecorder {
       explorer: req.fromChain.explorer,
       statusRef: plan.status,
       status: 'sending',
+      ...(this.next ? { next: this.next } : {}),
     };
   }
 }

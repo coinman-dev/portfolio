@@ -50,7 +50,7 @@ export interface QuoteRequest {
   privateSwap?: boolean;
 }
 
-export type ProviderId = 'lifi' | 'jumper' | 'socket' | 'relay' | 'kyberswap' | 'cow' | 'debridge' | 'near' | 'maya' | 'thorchain' | 'across' | 'velora' | 'sushi' | 'jupiter' | 'cetus' | 'mayan' | 'layerswap' | 'rhino' | 'avnu' | 'fibrous' | 'ekubo' | 'stonfi' | 'swapcoffee' | 'dedust';
+export type ProviderId = 'lifi' | 'jumper' | 'socket' | 'relay' | 'kyberswap' | 'cow' | 'debridge' | 'near' | 'maya' | 'thorchain' | 'across' | 'velora' | 'sushi' | 'jupiter' | 'cetus' | 'mayan' | 'layerswap' | 'rhino' | 'avnu' | 'fibrous' | 'ekubo' | 'stonfi' | 'swapcoffee' | 'dedust' | 'tenet';
 
 /** 3 — long-running, heavily used; 2 — established but newer or thinner; 1 — unknown. */
 export type Reliability = 1 | 2 | 3;
@@ -67,6 +67,18 @@ export interface SiteLink {
   url: string;
   /** Opens in one of the app's own tabs rather than the browser. */
   inApp?: boolean;
+}
+
+/** A route made of two swaps in a row, with USDT on TON between them. */
+export interface TwoStep {
+  middle: BrToken;
+  middleAmount: bigint;
+  /** The first swap on its own: USDT to USDT on TON. */
+  first: RouteQuote;
+  secondProvider: ProviderId;
+  secondName: string;
+  /** The second swap in equal parts with pauses, when that gives clearly more. */
+  parts?: { count: number; amount: bigint; toAmount: bigint };
 }
 
 export interface RouteQuote {
@@ -94,6 +106,8 @@ export interface RouteQuote {
   /** A private route (Confidential Intents and the like). */
   private?: boolean;
   note?: string;
+  /** Two swaps in a row; `provider` is the first one's. */
+  twoStep?: TwoStep;
   /** Maya Protocol / THORChain route: streamed in sub-swaps or swapped at once. */
   thorlike?: { streaming: boolean };
   /** The pools or reserves are thin for this size: it may fill only partly. */

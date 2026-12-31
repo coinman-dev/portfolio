@@ -109,7 +109,7 @@ const PROVEN = [
 
 /** Established, but newer, solver-based or with thinner liquidity. */
 const KNOWN = [
-  'symbiosis', 'mayan', 'near', 'layerswap', 'rhino', 'avnu', 'ekubo', 'ston.fi', 'dedust', 'swap.coffee', 'glacis', 'eco', 'gaszip', 'gas.zip', 'orbiter',
+  'symbiosis', 'mayan', 'near', 'layerswap', 'rhino', 'avnu', 'ekubo', 'ston.fi', 'dedust', 'swap.coffee', 'usdt0', 'tenet', 'glacis', 'eco', 'gaszip', 'gas.zip', 'orbiter',
   'allbridge', 'chainflip', 'thorchain', 'squid', 'hop', 'cbridge', 'celer', 'meson', 'owlto',
   'nordstern', 'fynd', 'hashflow', 'bebop', 'lifi', 'li.fi', 'okx', 'bitget', 'dodo',
 ];

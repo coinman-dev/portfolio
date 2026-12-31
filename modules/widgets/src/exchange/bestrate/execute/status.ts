@@ -71,6 +71,13 @@ async function checkOnce(ref: StatusRef, hash: string, signal: AbortSignal): Pro
       if (status === 'expired') return { state: 'pending', detail: tr('expired — Across refunds it to your wallet') };
       return { state: 'pending', detail: status };
     }
+    case 'layerzero': {
+      const body = await json(`https://scan.layerzero-api.com/v1/messages/tx/${hash}`, signal);
+      const status = String(body.data?.[0]?.status?.name ?? '');
+      if (status === 'DELIVERED') return { state: 'done' };
+      if (status === 'FAILED') return { state: 'failed' };
+      return { state: 'pending', detail: status.toLowerCase().replace(/_/g, ' ') };
+    }
     case 'thorlike': {
       const cfg = thorlikeConfig(ref.provider);
       return cfg ? thorlikeTxStatus(cfg, hash, signal) : { state: 'pending' };
