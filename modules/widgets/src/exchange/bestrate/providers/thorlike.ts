@@ -554,14 +554,18 @@ export async function thorlikeEvmSend(
 const KEPT_LOOKS = 20;
 const keptSeen = new Map<string, number>();
 
+const txId = (hash: string) => hash.replace(/^0x/i, '').toUpperCase();
+/** What the network's node tells of a deposit: its payouts and refunds, in 1e-8 of a coin. */
+export const thorlikeTx = (cfg: ThorLikeConfig, hash: string, signal: AbortSignal) => nodeJson(cfg, `/tx/status/${txId(hash)}`, signal);
+
 /** Where a deposit stands, from the network's own tx status. */
 export async function thorlikeTxStatus(
   cfg: ThorLikeConfig,
   hash: string,
   signal: AbortSignal
-): Promise<{ state: 'pending' | 'done' | 'refunded' | 'failed'; detail?: string }> {
-  const id = hash.replace(/^0x/i, '').toUpperCase();
-  const body = await nodeJson(cfg, `/tx/status/${id}`, signal);
+): Promise<{ state: 'pending' | 'done' | 'refunded' | 'failed'; detail?: string; unseen?: boolean }> {
+  const id = txId(hash);
+  const body = await thorlikeTx(cfg, hash, signal);
   const stages = body.stages ?? {};
   const outs: any[] = body.out_txs ?? [];
   const refunds = outs.filter((tx) => /^REFUND/i.test(String(tx.memo ?? ''))).length;
@@ -580,7 +584,7 @@ export async function thorlikeTxStatus(
   const seen = kept ? (keptSeen.get(id) ?? 0) + 1 : 0;
   keptSeen.set(id, seen);
   if (seen >= KEPT_LOOKS) return { state: 'failed', detail: tr('nothing was paid out: the deposit did not cover the network fees') };
-  if (!stages.inbound_observed?.completed) return { state: 'pending', detail: tr('waiting for the network to see the deposit') };
+  if (!stages.inbound_observed?.completed) return { state: 'pending', unseen: true, detail: tr('waiting for the network to see the deposit') };
   if (stages.swap_status?.pending) return { state: 'pending', detail: tr('swapping') };
   return { state: 'pending', detail: tr('sending the payout') };
 }

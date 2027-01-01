@@ -171,6 +171,15 @@ export async function relayStatus(requestId: string, signal: AbortSignal): Promi
   return { state: 'pending', detail: status === 'failure' ? tr('failed; Relay tries again or refunds') : status };
 }
 
+/**
+ * A finished transfer in full: what was paid out and the transactions of both sides.
+ * Relay tells this only to a key; the built-in one is enough.
+ */
+export async function relayRequest(requestId: string, signal: AbortSignal): Promise<any> {
+  const body = await getJson(`${RELAY_API}/requests/v3?id=${encodeURIComponent(requestId)}`, { signal, headers: { 'x-api-key': COINMAN_KEY } });
+  return body.requests?.[0] ?? null;
+}
+
 export const relayProvider: Provider = {
   id: 'relay',
   name: 'Relay',

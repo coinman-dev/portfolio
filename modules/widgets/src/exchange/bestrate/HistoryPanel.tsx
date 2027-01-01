@@ -1,62 +1,33 @@
 import React, { useEffect, useState } from 'react';
 import { openExternal } from '../../earn/openExternal';
-import { SwapRecord, SwapStatus, loadHistory, onHistoryChange, resumePending } from './history';
-import { formatAmount, shortAddress } from './format';
+import { SwapRecord, loadHistory, onHistoryChange, resumePending } from './history';
+import { ExportFormat, exportHistory } from './historyExport';
+import { STATUS_LABELS } from './historyLabels';
+import { TxLink, depositTx, linksOf, payoutTx, refundTx, trackerUrl } from './historyLinks';
+import { formatAmount, formatRateValue, shortAddress } from './format';
 import { intlLocale, useT } from './i18n';
-import { thorlikeConfig } from './providers/thorlike';
-import { TRON_CHAIN_ID } from './providers/sunswap';
-import { ALGORAND_CHAIN_ID, APTOS_CHAIN_ID, CARDANO_CHAIN_ID, STELLAR_CHAIN_ID, TON_CHAIN_ID } from './catalog';
-import { layerZeroScanUrl } from './providers/tenet';
-import { chainflipScanUrl } from './providers/chainflip';
 
-const STATUS_LABELS: Record<SwapStatus, string> = {
-  sending: 'Sending',
-  pending: 'In progress',
-  done: 'Completed',
-  refunded: 'Refunded',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-};
+/** Shown at once, and added by "Show more": a list of thousands would be slow to draw. */
+const PAGE = 100;
+const STATUS_OF_TX = { reset: 'reset', approve: 'approve', swap: 'swap', deposit: 'deposit address' } as const;
 
-const STEP_LABELS: Record<string, string> = { reset: 'reset', approve: 'approve', swap: 'swap', deposit: 'deposit address' };
-
-/** The services' own pages that follow a transfer across chains. */
-function trackerUrl(record: SwapRecord): string | null {
-  const swap = record.txs.find((tx) => tx.step === 'swap');
-  if (record.statusRef.kind === 'lifi' && swap) return `https://scan.li.fi/tx/${swap.hash}`;
-  if (record.statusRef.kind === 'across' && swap) return `https://app.across.to/transactions`;
-  if (record.statusRef.kind === 'layerzero' && swap) return layerZeroScanUrl(swap.hash);
-  if (record.statusRef.kind === 'thorlike' && swap) {
-    const cfg = thorlikeConfig(record.statusRef.provider);
-    if (cfg) return cfg.tracker.tx(swap.hash.replace(/^0x/i, '').toUpperCase());
-  }
-  if (record.statusRef.kind === 'chainflip') return chainflipScanUrl(record.statusRef.channel);
-  if (record.statusRef.kind === 'debridge') {
-    return `https://app.debridge.finance/order?orderId=${record.statusRef.orderId}`;
-  }
-  return null;
-}
-
-/** A transaction (or a deposit address) in the source chain's explorer. */
-function explorerUrl(record: SwapRecord, tx: SwapRecord['txs'][number]): string {
-  if (record.from.chainId === TON_CHAIN_ID) {
-    return tx.step === 'deposit' ? `${record.explorer}/${tx.hash}` : `${record.explorer}/transaction/${tx.hash}`;
-  }
-  const address = tx.step === 'deposit';
-  if (record.from.chainId === TRON_CHAIN_ID) return `https://tronscan.org/#/${address ? 'address' : 'transaction'}/${tx.hash}`;
-  if (record.from.chainId === ALGORAND_CHAIN_ID) return `${record.explorer}/${address ? 'account' : 'tx'}/${tx.hash}`;
-  if (record.from.chainId === APTOS_CHAIN_ID) {
-    return `${record.explorer}/${address ? 'account' : 'txn'}/${tx.hash}?network=mainnet`;
-  }
-  if (record.from.chainId === CARDANO_CHAIN_ID) return `${record.explorer}/${address ? 'address' : 'transaction'}/${tx.hash}`;
-  if (record.from.chainId === STELLAR_CHAIN_ID) return `${record.explorer}/${address ? 'account' : 'tx'}/${tx.hash}`;
-  return `${record.explorer}/${address ? 'address' : 'tx'}/${tx.hash}`;
-}
+/** "1,275.7064" out of a decimal number in whole coins. */
+const shown = (value: string) => formatRateValue(Number(value));
 
 function HistoryRow({ record }: { record: SwapRecord }) {
   const t = useT();
   const tracker = trackerUrl(record);
   const toOther = !!record.user && record.receiver.toLowerCase() !== record.user.toLowerCase();
+  const { outcome } = record;
+  const payout = outcome?.outTx ? payoutTx(record) : null;
+  const links: [string, TxLink | null][] = [
+    [STATUS_OF_TX.reset, linksOf(record, 'reset')],
+    [STATUS_OF_TX.approve, linksOf(record, 'approve')],
+    [STATUS_OF_TX.deposit, linksOf(record, 'deposit')],
+    [STATUS_OF_TX.swap, depositTx(record)],
+    ['payout', payout],
+    ['refund', refundTx(record)],
+  ];
   return (
     <div className="br-hist__row">
       <div className="br-hist__top">
@@ -68,9 +39,15 @@ function HistoryRow({ record }: { record: SwapRecord }) {
           {formatAmount(BigInt(record.from.amount), record.from.decimals)} {record.from.symbol}
         </strong>{' '}
         <span className="br-muted">{record.from.chainName}</span> →{' '}
-        <strong>
-          ≈ {formatAmount(BigInt(record.to.expected), record.to.decimals)} {record.to.symbol}
-        </strong>{' '}
+        {outcome?.received ? (
+          <strong title={`${outcome.received} ${outcome.receivedSymbol ?? record.to.symbol}`}>
+            {shown(outcome.received)} {outcome.receivedSymbol ?? record.to.symbol}
+          </strong>
+        ) : (
+          <strong>
+            ≈ {formatAmount(BigInt(record.to.expected), record.to.decimals)} {record.to.symbol}
+          </strong>
+        )}{' '}
         <span className="br-muted">{record.to.chainName}</span>
       </div>
       <div className="br-muted">
@@ -81,21 +58,18 @@ function HistoryRow({ record }: { record: SwapRecord }) {
           amount: formatAmount(BigInt(record.to.min), record.to.decimals),
           symbol: record.to.symbol,
         })}
+        {outcome?.fee && ` · ${t('network fee {amount} {symbol}', { amount: shown(outcome.fee.amount), symbol: outcome.fee.symbol })}`}
+        {outcome?.refunded && ` · ${t('returned {amount} {symbol}', { amount: shown(outcome.refunded), symbol: record.from.symbol })}`}
       </div>
       <div className="br-hist__links">
-        {record.txs.map((tx) =>
-          record.explorer ? (
-            <button
-              key={tx.step}
-              type="button"
-              className="br-link"
-              onClick={() => openExternal(explorerUrl(record, tx))}
-            >
-              {t(STEP_LABELS[tx.step] ?? tx.step)} ↗
+        {links.map(([label, link]) =>
+          !link ? null : link.url ? (
+            <button key={label} type="button" className="br-link" title={link.hash} onClick={() => openExternal(link.url!)}>
+              {t(label)} ↗
             </button>
           ) : (
-            <span key={tx.step} className="br-mono">
-              {t(STEP_LABELS[tx.step] ?? tx.step)} {shortAddress(tx.hash)}
+            <span key={label} className="br-mono" title={link.hash}>
+              {t(label)} {shortAddress(link.hash)}
             </span>
           )
         )}
@@ -105,7 +79,9 @@ function HistoryRow({ record }: { record: SwapRecord }) {
           </button>
         )}
       </div>
-      {record.detail && <div className={record.status === 'done' ? 'br-muted' : 'br-warn'}>{t(record.detail)}</div>}
+      {record.detail && (
+        <div className={['done', 'pending', 'sending'].includes(record.status) ? 'br-muted' : 'br-warn'}>{t(record.detail)}</div>
+      )}
     </div>
   );
 }
@@ -113,6 +89,27 @@ function HistoryRow({ record }: { record: SwapRecord }) {
 export const HistoryPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const t = useT();
   const [records, setRecords] = useState<SwapRecord[] | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const save = async (format: ExportFormat) => {
+    setSaving(true);
+    setSaved(null);
+    try {
+      // As it is on the disk this moment, all of it.
+      const path = await exportHistory(await loadHistory(), format);
+      if (path) setSaved({ ok: true, text: t('Saved: {path}', { path }) });
+    } catch (err: any) {
+      const reason = String(err?.message ?? err);
+      setSaved({
+        ok: false,
+        text: t('The file was not saved: {reason}', { reason: reason === 'FILE_IN_USE' ? t('close the file in Excel and try again') : reason }),
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -138,16 +135,33 @@ export const HistoryPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
             {t('Swap history')}
             {records ? ` (${records.length})` : ''}
           </h3>
+          {!!records?.length && (
+            <div className="br-hist__export">
+              <span className="br-muted">{t('Export')}:</span>
+              <button type="button" className="br-btn br-btn--ghost" disabled={saving} onClick={() => void save('xlsx')}>
+                Excel (.xlsx)
+              </button>
+              <button type="button" className="br-btn br-btn--ghost" disabled={saving} onClick={() => void save('csv')}>
+                CSV
+              </button>
+            </div>
+          )}
           <button type="button" className="br-icon-btn" aria-label={t('Close')} onClick={onClose}>
             ×
           </button>
         </div>
+        {saved && <div className={`br-hist__saved ${saved.ok ? 'br-muted' : 'br-warn'}`}>{saved.text}</div>}
         <div className="br-hist__list">
           {!records && <div className="br-muted br-pad">{t('Loading…')}</div>}
           {records && !records.length && (
             <div className="br-muted br-pad">{t('No swaps yet. Swaps signed here are listed with their transactions.')}</div>
           )}
-          {records?.map((record) => <HistoryRow key={record.id} record={record} />)}
+          {records?.slice(0, limit).map((record) => <HistoryRow key={record.id} record={record} />)}
+          {records && records.length > limit && (
+            <button type="button" className="br-btn br-btn--ghost br-hist__more" onClick={() => setLimit((n) => n + PAGE)}>
+              {t('Show more ({n} left)', { n: records.length - limit })}
+            </button>
+          )}
         </div>
         <div className="br-muted br-hist__note">{t('Stored on this computer in data/exchange-history.json.')}</div>
       </div>

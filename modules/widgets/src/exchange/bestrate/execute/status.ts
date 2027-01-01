@@ -14,10 +14,14 @@ export type DeliveryState = 'pending' | 'done' | 'refunded' | 'failed';
 export interface Delivery {
   state: DeliveryState;
   detail?: string;
+  /** The service's network has not seen the deposit so far. */
+  unseen?: boolean;
 }
 
 const POLL_MS = 6_000;
 const GIVE_UP_MS = 60 * 60_000;
+/** A slow Bitcoin transaction may come days after the address closed. */
+const NO_DEPOSIT_MS = 7 * 24 * 60 * 60_000;
 
 async function json(url: string, signal: AbortSignal): Promise<any> {
   const res = await fetch(url, { signal });
@@ -26,7 +30,7 @@ async function json(url: string, signal: AbortSignal): Promise<any> {
 }
 
 /** One look at where a cross-chain transfer stands, in each service's own terms. */
-async function checkOnce(ref: StatusRef, hash: string, signal: AbortSignal): Promise<Delivery> {
+export async function checkDelivery(ref: StatusRef, hash: string, signal: AbortSignal): Promise<Delivery> {
   switch (ref.kind) {
     case 'none':
       return { state: 'done' };
@@ -56,7 +60,11 @@ async function checkOnce(ref: StatusRef, hash: string, signal: AbortSignal): Pro
       });
       const body = await json(`https://li.quest/v1/status?${params}`, signal);
       if (body.status === 'DONE') {
-        return body.substatus === 'REFUNDED' ? { state: 'refunded' } : { state: 'done', detail: body.substatus };
+        return body.substatus === 'REFUNDED' ? { state: 'refunded' } : {
+          state: 'done',
+          // The bridge went through and the swap after it did not: its coin came instead.
+          detail: body.substatus === 'PARTIAL' ? tr('another coin arrived than the one asked for') : undefined,
+        };
       }
       if (body.status === 'FAILED' || body.status === 'INVALID') return { state: 'failed', detail: body.substatusMessage };
       return { state: 'pending', detail: body.substatus };
@@ -93,6 +101,10 @@ async function checkOnce(ref: StatusRef, hash: string, signal: AbortSignal): Pro
       if (status === 'SUCCESS') return { state: 'done' };
       if (status === 'REFUNDED') return { state: 'refunded' };
       if (status === 'FAILED') return { state: 'failed' };
+      // Said to be sent, but the address has long closed without a deposit.
+      if (status === 'PENDING_DEPOSIT' && ref.deadline && Date.now() > ref.deadline + NO_DEPOSIT_MS) {
+        return { state: 'failed', detail: tr('the deposit address has closed and no deposit came') };
+      }
       // Less than the quoted amount arrived: 1Click waits, then refunds.
       if (status === 'INCOMPLETE_DEPOSIT') return { state: 'pending', detail: tr('less than the quoted amount arrived') };
       return { state: 'pending', detail: status.toLowerCase().replace(/_/g, ' ') };
@@ -110,7 +122,7 @@ export async function watchDelivery(
   const started = Date.now();
   while (!signal.aborted) {
     try {
-      const delivery = await checkOnce(ref, hash, signal);
+      const delivery = await checkDelivery(ref, hash, signal);
       onUpdate(delivery);
       if (delivery.state !== 'pending') return delivery;
     } catch {
@@ -123,15 +135,20 @@ export async function watchDelivery(
     }
     if (signal.aborted) break;
     // Ends at once when the window closes, so that the history can follow the swap from there.
-    await new Promise<void>((resolve) => {
-      const wake = () => {
-        clearTimeout(timer);
-        signal.removeEventListener('abort', wake);
-        resolve();
-      };
-      const timer = setTimeout(wake, POLL_MS);
-      signal.addEventListener('abort', wake);
-    });
+    await pause(POLL_MS, signal);
   }
   return { state: 'pending' };
 }
+
+/** Waits `ms`, or until `signal`. */
+export const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const wake = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', wake);
+      resolve();
+    };
+    const timer = setTimeout(wake, ms);
+    signal.addEventListener('abort', wake);
+  });

@@ -87,6 +87,10 @@ app.whenReady().then(async () => {
     await press('/^I sent it/');
     check('…and is in the history', !!(await until(() => c(`(JSON.parse(localStorage.getItem('coinman.exchangeHistory')||'[]')[0]||{}).provider==='near'`))));
     await press('/^×$/');
+    await c(`window.__nearStatus='SUCCESS'; true`);
+    const end = () => c(`(JSON.parse(localStorage.getItem('coinman.exchangeHistory')||'[]')[0]||{}).status`);
+    check('with its window closed the deposit is still followed to the end', !!(await until(async () => (await end()) === 'done', 10000)), await end());
+    await c(`window.__nearStatus=''; true`);
     await mount(BTC, ETH, '0.000001', 'near'); await settled();
     check("NEAR's minimum is in bitcoins", /below the minimum of 0\.0000\d+ BTC/.test(await text()), (/NEAR Intents: [^:]*/.exec(await text()) || [])[0]);
     await c('window.__near=[]; true');

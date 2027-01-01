@@ -224,6 +224,25 @@ with their status and links to the explorers. It is stored on your computer
 in `data/exchange-history.json`. Once a swap is sent you can close its window:
 the history goes on following it, also after a restart.
 
+While a swap is on its way the amount to receive is the quote's, marked "≈".
+Once it ends, CoinMan asks the service or the chain what really came and shows
+the exact amount, the payout's transaction, the network fee and, for a refund,
+what was returned. What nobody tells stays empty: nodes no longer remember the
+balance for old swaps into a chain's own coin (ETH, BNB). GRAM received within
+TON is counted less the gas.
+
+**Export** at the top of the window saves the whole history to a file:
+
+- **Excel (.xlsx)** — a table with dates, numbers, a filter and links to the
+  transactions.
+- **CSV** — the same without links, for other programs.
+
+The table holds the date and the time it ended, status, service, networks, coins,
+the amounts sent, received and expected, their value in dollars by the quote, the
+rate, the network fee, addresses, every TX, the deposit address and the coins'
+contracts. The dollar value is there for swaps made since this version. The file
+contains your addresses: be careful whom you give it to.
+
 ![Swap history](../images/en/best-rate-history.png)
 
 ## Settings

@@ -281,6 +281,11 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     if (finished) setRefreshTick((n) => n + 1);
     else void resumePending(followRef.current.signal);
   };
+  /** A deposit said to be sent is followed from here once its window is closed. */
+  const closeDeposit = () => {
+    setDepositing(null);
+    void resumePending(followRef.current.signal);
+  };
   const closeHistory = useCallback(() => {
     setShowHistory(false);
     // What the list was following goes on here.
@@ -1455,9 +1460,9 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
       {depositing &&
         request &&
         (depositing.provider === 'near' || depositing.provider === 'chainflip' ? (
-          <OneTimeDepositPanel route={depositing} req={request} refundGuess={fromAddress} onClose={() => setDepositing(null)} />
+          <OneTimeDepositPanel route={depositing} req={request} refundGuess={fromAddress} onClose={closeDeposit} />
         ) : (
-          <DepositPanel route={depositing} req={request} onClose={() => setDepositing(null)} />
+          <DepositPanel route={depositing} req={request} onClose={closeDeposit} />
         ))}
 
       {executing && request && (

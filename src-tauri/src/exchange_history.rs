@@ -22,21 +22,30 @@ pub const SWAPS: &str = "exchange-history.json";
 pub const REVOKES: &str = "revoke-history.json";
 
 /// The most records kept per file; older ones fall off the end.
-const MAX_RECORDS: usize = 500;
+const MAX_RECORDS: usize = 5000;
 
 /// Serializes read-modify-write cycles; commands run on several threads.
 static LOCK: Mutex<()> = Mutex::new(());
 
 pub fn load<R: Runtime>(app: &AppHandle<R>, file: &str) -> Vec<Value> {
     let _guard = LOCK.lock().unwrap_or_else(|p| p.into_inner());
-    read(&path(app, file))
+    // (Why it could not be read is in the log.)
+    read(&path(app, file)).unwrap_or_default()
 }
 
 /// Inserts `record`, or replaces the stored one with the same `id`.
 pub fn save_record<R: Runtime>(app: &AppHandle<R>, file: &str, record: Value) -> Result<(), String> {
     let _guard = LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let path = path(app, file);
-    let mut records = read(&path);
+    let mut records = match read(&path) {
+        Ok(records) => records,
+        // Damaged: put aside rather than written over, and a new history begins.
+        Err(Unread::Damaged) => {
+            set_aside(&path)?;
+            Vec::new()
+        }
+        Err(Unread::NoAccess(e)) => return Err(e),
+    };
     upsert(&mut records, record)?;
     write(&path, &records)
 }
@@ -59,19 +68,38 @@ fn upsert(records: &mut Vec<Value>, record: Value) -> Result<(), String> {
     Ok(())
 }
 
-fn read(path: &Path) -> Vec<Value> {
+/// Why a history could not be read.
+#[derive(Debug, PartialEq)]
+enum Unread {
+    /// There, but not a list of records.
+    Damaged,
+    /// Locked or refused by the system: it may be whole, so nothing may be written over it.
+    NoAccess(String),
+}
+
+fn read(path: &Path) -> Result<Vec<Value>, Unread> {
     let bytes = match fs::read(path) {
         Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => {
-            log::error!("Cannot read {}: {e}", path.display());
-            return Vec::new();
+            let msg = format!("Cannot read {}: {e}", path.display());
+            log::error!("{msg}");
+            return Err(Unread::NoAccess(msg));
         }
     };
-    serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-        log::error!("{} is not valid JSON, history starts empty: {e}", path.display());
-        Vec::new()
+    serde_json::from_slice(&bytes).map_err(|e| {
+        log::error!("{} is not valid JSON: {e}", path.display());
+        Unread::Damaged
     })
+}
+
+/// Renames a damaged history to `….damaged-<time>.json` beside it.
+fn set_aside(path: &Path) -> Result<(), String> {
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let kept = path.with_extension(format!("damaged-{stamp}.json"));
+    fs::rename(path, &kept).map_err(|e| format!("Cannot rename {}: {e}", path.display()))?;
+    log::warn!("The damaged history is kept as {}", kept.display());
+    Ok(())
 }
 
 /// Written to a temporary file and renamed over the old one, so a crash
@@ -128,11 +156,29 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         let path = dir.join("data").join("exchange-history.json");
 
-        assert!(read(&path).is_empty());
+        assert!(read(&path).unwrap().is_empty());
         let records = vec![json!({ "id": "x", "provider": "relay" })];
         write(&path, &records).unwrap();
-        assert_eq!(read(&path), records);
+        assert_eq!(read(&path).unwrap(), records);
         assert!(!path.with_extension("json.tmp").exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_damaged_file_is_kept_aside() {
+        let dir = std::env::temp_dir().join(format!("coinman-history-damaged-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("exchange-history.json");
+        fs::write(&path, b"[{\"id\":").unwrap();
+
+        assert_eq!(read(&path), Err(Unread::Damaged));
+        set_aside(&path).unwrap();
+        assert!(!path.exists());
+        let kept: Vec<_> = fs::read_dir(&dir).unwrap().map(|f| f.unwrap().path()).collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs::read(&kept[0]).unwrap(), b"[{\"id\":");
 
         let _ = fs::remove_dir_all(&dir);
     }

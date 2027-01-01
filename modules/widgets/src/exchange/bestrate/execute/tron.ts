@@ -296,8 +296,8 @@ async function missingPermissions(account: string, token: string, amount: bigint
   return steps;
 }
 
-/** What the dry run pays the account, from its token transfers or its TRX payments. */
-function receivedIn(call: ConstantCall, token: string, account: string): bigint {
+/** What a dry run, or a real one, pays the account, from its token transfers or its TRX payments. */
+function receivedIn(call: Pick<ConstantCall, 'logs' | 'internal'>, token: string, account: string): bigint {
   const to = hex(account).slice(2);
   if (token === TRX) {
     return call.internal
@@ -505,4 +505,11 @@ export async function waitTronTx(id: string, signal: AbortSignal): Promise<void>
     if (state === 'failed') throw new Error(tr('the permission for the token does not go through: {error}', { error: detail ?? '' }));
   }
   throw new Error(tr('the Tron network has not confirmed the permission in time. Try again.'));
+}
+
+/** What a swap in a block paid the account, and the TRX it burned (both in base units). */
+export async function tronSwapResult(id: string, account: string, token: string, signal: AbortSignal): Promise<{ received: bigint; fee: bigint }> {
+  const info = await trongrid('/wallet/gettransactioninfobyid', { value: id.replace(/^0x/, '') }, signal);
+  if (!info?.id) throw new Error('not in a block yet');
+  return { received: receivedIn({ logs: info.log ?? [], internal: info.internal_transactions ?? [] }, token, account), fee: BigInt(info.fee ?? 0) };
 }

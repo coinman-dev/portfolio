@@ -392,9 +392,12 @@ const STATE_TEXT: Record<string, string> = {
   SENT: 'the payout is on its way',
 };
 
+/** All that Chainflip tells about a channel's swap. */
+export const chainflipSwap = (channel: string, signal: AbortSignal) => getJson(channelUrl(channel), { signal });
+
 /** Where a swap stands, from Chainflip's own service; no key needed. */
 export async function chainflipStatus(channel: string, signal: AbortSignal): Promise<ChainflipState> {
-  const info = await getJson(channelUrl(channel), { signal });
+  const info = await chainflipSwap(channel, signal);
   const state = String(info.state ?? '');
   const refunded = !!info.refundEgress;
   if (state === 'COMPLETED') {

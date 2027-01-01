@@ -353,3 +353,27 @@ export async function algorandTxState(
   if (old.status === 404 && round > lastValid + 10) return { state: 'failed', detail: tr('the time for this transaction has passed') };
   return { state: 'pending' };
 }
+
+/** What a swap's group paid the account (`asset` 0 is ALGO), and the network fees the account paid. */
+export async function algorandSwapResult(id: string, account: string, asset: number, signal: AbortSignal): Promise<{ received: bigint; fee: bigint }> {
+  const ask = async (path: string) => {
+    const res = await fetch(`${INDEXER}${path}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) });
+    if (!res.ok) throw new Error(`indexer ${res.status}`);
+    return res.json();
+  };
+  const own = (await ask(`/v2/transactions/${id}`)).transaction;
+  const list: any[] = (await ask(`/v2/accounts/${account}/transactions?round=${own['confirmed-round']}`)).transactions ?? [];
+  const group = own.group ? list.filter((t) => t.group === own.group) : [own];
+  const paid = (t: any): bigint => {
+    const pay = t['payment-transaction'];
+    const move = t['asset-transfer-transaction'];
+    let sum = 0n;
+    if (asset === 0 && pay?.receiver === account && t.sender !== account) sum += BigInt(pay.amount ?? 0);
+    if (asset !== 0 && move?.receiver === account && t.sender !== account && Number(move['asset-id']) === asset) sum += BigInt(move.amount ?? 0);
+    return (t['inner-txns'] ?? []).reduce((all: bigint, inner: any) => all + paid(inner), sum);
+  };
+  return {
+    received: group.reduce((sum, t) => sum + paid(t), 0n),
+    fee: group.filter((t) => t.sender === account).reduce((sum, t) => sum + BigInt(t.fee ?? 0), 0n),
+  };
+}

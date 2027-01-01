@@ -147,7 +147,7 @@ export const OneTimeDepositPanel: React.FC<Props> = (props) => {
     if (hash && !deposit.channel) void nearSubmitDeposit(deposit.address, hash, deposit.memo);
     const statusRef: StatusRef = deposit.channel
       ? { kind: 'chainflip', channel: deposit.channel }
-      : { kind: 'near', depositAddress: deposit.address, depositMemo: deposit.memo };
+      : { kind: 'near', depositAddress: deposit.address, depositMemo: deposit.memo, deadline: deposit.deadline };
     const record = recordDeposit({
       provider: route.provider,
       providerName: route.providerName,

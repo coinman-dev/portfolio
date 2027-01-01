@@ -1043,6 +1043,25 @@
   gap: 12px;
 }
 
+.br-hist__export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.br-hist__saved {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.br-hist__more {
+  align-self: center;
+  flex: none;
+}
+
 .br-hist__note {
   font-size: 11px;
 }

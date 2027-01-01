@@ -144,20 +144,24 @@ export interface StarknetSimulation {
 
 const TRANSFER = selector('Transfer');
 
-/** Sums `token` transfers to `account` in an invocation tree (events of both ERC-20 layouts). */
+/** Sums the transfers to `account` in one token's events (both ERC-20 layouts). */
+function transfersTo(events: any[], account: string): bigint {
+  let total = 0n;
+  for (const event of events) {
+    const keys: string[] = event.keys ?? [];
+    const data: string[] = event.data ?? [];
+    if (!sameFelt(keys[0], TRANSFER)) continue;
+    // Cairo 1: keys [Transfer, from, to], data [low, high]; Cairo 0: keys [Transfer], data [from, to, low, high].
+    const [to, low, high] = keys.length >= 3 ? [keys[2], data[0], data[1]] : [data[1], data[2], data[3]];
+    if (sameFelt(to, account)) total += felt(low) + (felt(high ?? '0x0') << 128n);
+  }
+  return total;
+}
+
+/** Sums `token` transfers to `account` in an invocation tree. */
 function receivedIn(node: any, token: string, account: string): bigint {
   if (!node || typeof node !== 'object') return 0n;
-  let total = 0n;
-  if (sameFelt(node.contract_address, token)) {
-    for (const event of node.events ?? []) {
-      const keys: string[] = event.keys ?? [];
-      const data: string[] = event.data ?? [];
-      if (!sameFelt(keys[0], TRANSFER)) continue;
-      // Cairo 1: keys [Transfer, from, to], data [low, high]; Cairo 0: keys [Transfer], data [from, to, low, high].
-      const [to, low, high] = keys.length >= 3 ? [keys[2], data[0], data[1]] : [data[1], data[2], data[3]];
-      if (sameFelt(to, account)) total += felt(low) + (felt(high ?? '0x0') << 128n);
-    }
-  }
+  let total = sameFelt(node.contract_address, token) ? transfersTo(node.events ?? [], account) : 0n;
   for (const call of node.calls ?? []) total += receivedIn(call, token, account);
   return total;
 }
@@ -284,4 +288,12 @@ export async function waitStarknetTx(hash: string, signal: AbortSignal, timeoutM
     await new Promise((resolve) => setTimeout(resolve, 3000));
   }
   return { state: 'pending' };
+}
+
+/** What a swap in a block paid the account, and its network fee in fri (STRK's base unit). */
+export async function starknetSwapResult(hash: string, account: string, token: string, signal?: AbortSignal): Promise<{ received: bigint; feeFri?: bigint }> {
+  const receipt = await starknetRpc<any>('starknet_getTransactionReceipt', { transaction_hash: hash }, signal);
+  const events = ((receipt?.events ?? []) as any[]).filter((e) => sameFelt(e.from_address, token));
+  const fee = receipt?.actual_fee;
+  return { received: transfersTo(events, account), feeFri: fee?.unit === 'FRI' ? felt(fee.amount) : undefined };
 }

@@ -543,6 +543,59 @@ async fn open_file_dialog(app: tauri::AppHandle) -> Result<Option<String>, Strin
     Ok(file.map(|f| f.to_string()))
 }
 
+/// Asks where to save a table made in the window (`name`: what it is called at first,
+/// .xlsx or .csv; `data`: its bytes in base64) and writes it there. `None`: cancelled.
+#[tauri::command]
+async fn export_table(app: tauri::AppHandle, name: String, data: String) -> Result<Option<String>, String> {
+    use base64::Engine;
+    use tauri_plugin_dialog::DialogExt;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|e| e.to_string())?;
+    let (kind, extension) = match name.rsplit('.').next() {
+        Some("xlsx") => ("Excel", "xlsx"),
+        Some("csv") => ("CSV", "csv"),
+        _ => return Err("only .xlsx and .csv can be saved".to_string()),
+    };
+    let (tx, rx) = mpsc::channel();
+    let mut builder = app.dialog().file().set_file_name(&name).add_filter(kind, &[extension]);
+    if let Ok(documents) = app.path().document_dir() {
+        builder = builder.set_directory(documents);
+    }
+    if let Some(window) = app.get_window("main") {
+        builder = builder.set_parent(&window);
+    }
+    builder.save_file(move |file| {
+        let _ = tx.send(file);
+    });
+    let file = tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let Some(file) = file else { return Ok(None) };
+    let mut path = file.into_path().map_err(|e| e.to_string())?;
+    // Typed in without an ending (Linux does not add it): the file would not open by a click.
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case(extension)) {
+        let mut whole = path.into_os_string();
+        whole.push(format!(".{extension}"));
+        path = whole.into();
+        // The dialog asked about another name.
+        if path.exists() {
+            return Err(format!("{} already exists", path.display()));
+        }
+    }
+    std::fs::write(&path, bytes).map_err(|e| {
+        log::error!("Cannot write the exported table: {e}");
+        // 32, 33: open in another program, which is nearly always Excel.
+        if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) {
+            "FILE_IN_USE".to_string()
+        } else {
+            e.to_string()
+        }
+    })?;
+    Ok(Some(path.display().to_string()))
+}
+
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 /// `--debug` turns the diagnostic log on for one session and opens DevTools.
@@ -613,6 +666,7 @@ pub fn run() {
             save_wallet_store,
             load_exchange_history,
             save_exchange_record,
+            export_table,
             load_revoke_history,
             save_revoke_record,
             approvals::approvals_hypersync,

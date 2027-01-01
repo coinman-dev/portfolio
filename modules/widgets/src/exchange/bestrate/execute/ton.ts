@@ -444,3 +444,22 @@ export async function tonTxState(hash: string, ref: Extract<StatusRef, { kind: '
   if (got > 0n) return { state: 'done', detail: tr('only part of the route went through; the rest comes back to the wallet') };
   return { state: 'failed', detail: tr('the swap did not go through; TON contracts send the coins back, less the gas') };
 }
+
+/**
+ * What a swap in TON came to. GRAM bought arrives with the gas left over, so it is
+ * counted by the balance: what the swap paid less all its gas (and the fee is then not
+ * known apart).
+ */
+export async function tonSwapResult(
+  hash: string,
+  ref: Extract<StatusRef, { kind: 'ton' }>,
+  sold: bigint | null,
+  signal: AbortSignal
+): Promise<{ received: bigint; fee?: bigint }> {
+  const trace = await traceOf(hash, signal);
+  if (!trace) throw new Error('not on the network yet');
+  const out = outcomeOf(trace, ref.account, ref.toWallet);
+  if (!ref.toWallet) return { received: -out.spent };
+  // `sold`: GRAM given for the token; what went beyond it is gas.
+  return { received: out.received, fee: out.spent - (sold ?? 0n) };
+}
