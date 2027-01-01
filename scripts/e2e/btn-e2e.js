@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   const shot = async (name) => fs.writeFileSync(path.join(__dirname, 'shots', name + '.png'), (await cm.webContents.capturePage()).toPNG());
   const geom = () => c(`(function(){ var b=document.querySelector('.br-wallet'); var r=b.getBoundingClientRect(); var n=b.querySelector('.br-wallet__net'); var a=b.querySelector('.br-wallet__addr'); var k=b.querySelector('.br-wallet__caret'); return JSON.stringify({ text: b.innerText.replace(/\\s+/g,' ').trim(), netLeft: n ? Math.round(n.getBoundingClientRect().left - r.left) : null, addrGapToCaret: a ? Math.round(k.getBoundingClientRect().left - a.getBoundingClientRect().right) : null }); })()`).then(JSON.parse);
   const store = { 'coinman.wallets': JSON.stringify([{ id: 'w1', addedAt: 1, name: 'OneKey', address: '0x000000000000000000000000000000000000dEaD', chainId: 1 }]), 'coinman.activeWallet': 'w1',
-    'coinman.saved-addresses': JSON.stringify({ addresses: [{ key: 'ltc', address: 'LTestSavedAddress1111111111111111', label: '' }], use: { ltc: 'LTestSavedAddress1111111111111111' } }) };
+    'coinman.saved-addresses': JSON.stringify({ addresses: [{ key: 'ltc', address: 'LWHyvr3h1cBi3yTd5SY93qfJDKTjDV83LN', label: '' }], use: { ltc: 'LWHyvr3h1cBi3yTd5SY93qfJDKTjDV83LN' } }) };
   try {
     await cm.loadURL(`http://127.0.0.1:${PORT}/saved-chooser.html?store=` + encodeURIComponent(JSON.stringify(store)));
     await until(() => c('!!window.CoinmanExchangeBestRate'), 30000);
@@ -51,7 +51,7 @@ app.whenReady().then(async () => {
     await c(`window.__br.unmount ? window.__br.unmount() : (document.getElementById('br').innerHTML=''); true`);
     await c(`window.__br = CoinmanExchangeBestRate.mount({ container: document.getElementById('br'), initialSettings: { bestRate: { lang: 'ru', from: { chainId: 30000000000002, token: 'ltc' }, to: { chainId: 1, token: '0x0000000000000000000000000000000000000000' }, amount: '1' } } }); true`);
     const g2 = await until(async () => { const g = await geom(); return /Litecoin/.test(g.text) && g; }, 30000);
-    check('Litecoin: name left, address right', !!g2 && /^Litecoin LTest/.test(g2.text) && g2.netLeft < 30 && g2.addrGapToCaret >= 0 && g2.addrGapToCaret <= 12, JSON.stringify(g2));
+    check('Litecoin: name left, address right', !!g2 && /^Litecoin LWHyv/.test(g2.text) && g2.netLeft < 30 && g2.addrGapToCaret >= 0 && g2.addrGapToCaret <= 12, JSON.stringify(g2));
     await sleep(1500); await shot('btn-2-ltc');
   } catch (e) { check('no exception', false, e.stack); }
   console.log('=== RESULTS ===\n' + results.join('\n'));

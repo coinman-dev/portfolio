@@ -1,5 +1,6 @@
 import { isAddress } from 'viem';
 import { algorandBytes, isBech32, isStellarAccount, tonAccount } from './catalog';
+import { CHECKSUMS } from './checksum';
 import { BrChain, ChainType } from './types';
 import { tr } from './i18n';
 
@@ -103,7 +104,7 @@ const UTXO_PATTERNS: Record<string, RegExp> = {
 export const addressKey = (chain: BrChain): string =>
   chain.type === 'UTXO' && UTXO_PATTERNS[chain.key] ? chain.key : chain.type;
 
-/** Format check; mixed-case EVM addresses must also match their checksum, which catches typos. */
+/** Format and checksum: a typo is caught wherever the network's addresses carry one (in EVM ones the mixed case). */
 export function isAddressFor(chain: BrChain, address: string): boolean {
   const value = address.trim();
   if (chain.type === 'EVM') return isAddress(value);
@@ -113,7 +114,8 @@ export function isAddressFor(chain: BrChain, address: string): boolean {
   if (chain.type === 'ALGORAND') return algorandBytes(value) !== null;
   if (chain.type === 'CARDANO') return ADDRESS_PATTERNS.CARDANO.test(value) && isBech32(value, 'addr');
   if (chain.type === 'COSMOS') return ADDRESS_PATTERNS.COSMOS.test(value) && isBech32(value, 'cosmos');
-  return (UTXO_PATTERNS[addressKey(chain)] ?? ADDRESS_PATTERNS[chain.type]).test(value);
+  const key = addressKey(chain);
+  return (UTXO_PATTERNS[key] ?? ADDRESS_PATTERNS[chain.type]).test(value) && (CHECKSUMS[key]?.(value) ?? true);
 }
 
 export const FAMILY_NAMES: Record<ChainType, string> = {

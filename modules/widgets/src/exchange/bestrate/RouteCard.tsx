@@ -49,7 +49,7 @@ export const RouteCard: React.FC<RouteCardProps> = ({
 }) => {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const behind = bestNetUSD != null ? bestNetUSD - route.netUSD : 0;
+  const behind = bestNetUSD != null && route.toUSD > 0 ? bestNetUSD - route.netUSD : 0;
   // Without both prices there is nothing to compare with.
   const lost = inputUSD > 0 && route.toUSD > 0 ? inputUSD - route.netUSD : 0;
   const lostPct = lost > 0 ? ((lost / inputUSD) * 100).toFixed(2) : '0';
@@ -107,7 +107,7 @@ export const RouteCard: React.FC<RouteCardProps> = ({
           </div>
           {/* One line; a long list of pools ends in "…", the whole of it on hover. */}
           <div className="br-muted br-route__via" title={`${route.providerName} ${t('via')} ${route.via}`}>
-            {formatUSD(route.toUSD)} · <strong>{route.providerName}</strong> {t('via')} {route.via}
+            {formatUSD(route.toUSD || NaN)} · <strong>{route.providerName}</strong> {t('via')} {route.via}
           </div>
           {rates && (
             <div className="br-route__rate">
@@ -152,7 +152,7 @@ export const RouteCard: React.FC<RouteCardProps> = ({
 
       <div className="br-route__facts">
         <span title={netTitle}>
-          {t('Net')} <strong>{formatUSD(route.netUSD)}</strong>
+          {t('Net')} <strong>{formatUSD(route.toUSD > 0 ? route.netUSD : NaN)}</strong>
           {lost > 0.005 && <em className="br-lost"> −{formatUSD(lost)}</em>}
         </span>
         <span title={route.serviceFeeNote && t(route.serviceFeeNote)}>

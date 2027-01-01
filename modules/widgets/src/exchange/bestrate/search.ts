@@ -1,5 +1,5 @@
 import { NoRoute, Provider, ProviderId, QuoteRequest, RouteQuote } from './types';
-import { amountUSD } from './providers/common';
+import { amountUSD, toUnits } from './providers/common';
 import { tr } from './i18n';
 import { lifiProvider, jumperUrl } from './providers/lifi';
 import { socketProvider } from './providers/socket';
@@ -114,6 +114,10 @@ function failureReason(err: any): string {
   return `error: ${err?.message ?? err}`;
 }
 
+/** The services a search asks: a private swap only those that offer one. */
+export const askedProviders = (req: QuoteRequest, enabled: (id: ProviderId) => boolean) =>
+  PROVIDERS.filter((p) => enabled(p.id) && (!req.privateSwap || p.private));
+
 /**
  * Asks every enabled service at once. `onProgress` fires as each one answers,
  * so a slow service holds up nothing but its own row.
@@ -126,12 +130,13 @@ export async function searchRoutes(
 ): Promise<SearchResult> {
   const routes: RouteQuote[] = [];
   const failures: Failure[] = [];
-  // A private swap asks only the services that offer one; the rest are listed as such.
-  const providers = PROVIDERS.filter((p) => enabled(p.id) && (!req.privateSwap || p.private));
+  // The services a private swap does not ask are listed as such.
+  const providers = askedProviders(req, enabled);
   if (req.privateSwap) {
     for (const p of PROVIDERS) if (enabled(p.id) && !p.private) failures.push({ provider: p.id, name: p.name, reason: 'no private swaps' });
   }
   let pending = providers.length;
+  if (!pending) onProgress?.({ routes, failures: [...failures] }, 0);
   await Promise.all(
     providers.map(async (provider) => {
       const timeout = AbortSignal.timeout(PROVIDER_TIMEOUT_MS);
@@ -224,11 +229,16 @@ function median(values: number[]): number {
 export function rankRoutes(routes: RouteQuote[], req: QuoteRequest, capPct = FEE_CAP_PCT) {
   const inputUSD = amountUSD(req.amount, req.fromToken);
   const typicalGas = median(routes.map((r) => r.gasUSD).filter((g): g is number => g != null && g > 0));
+  // One price for every route, so services quoting their own prices do not tilt
+  // the order. Without one of ours it is the middle one of theirs (some give none).
+  const units = (route: RouteQuote) => toUnits(route.toAmount, req.toToken.decimals);
+  const price =
+    req.toToken.priceUSD > 0
+      ? req.toToken.priceUSD
+      : median(routes.map((r) => r.toUSD / units(r)).filter((p) => Number.isFinite(p) && p > 0));
 
   const all: RankedRoute[] = routes.map((route) => {
-    // One price for every route, so services quoting their own prices
-    // do not tilt the order.
-    const toUSD = req.toToken.priceUSD > 0 ? amountUSD(route.toAmount, req.toToken) : route.toUSD;
+    const toUSD = units(route) * price;
     const gasGuessed = route.gasUSD == null;
     const gas = route.gasUSD ?? typicalGas;
     const netUSD = toUSD - gas - route.extraUSD;
@@ -245,14 +255,16 @@ export function rankRoutes(routes: RouteQuote[], req: QuoteRequest, capPct = FEE
       badges: route.serviceFeePct === 0 && !route.estimateOnly ? ['zero-fee'] : [],
     };
   });
-  all.sort((a, b) => b.netUSD - a.netUSD);
+  // With no price at all only the amounts can be compared.
+  const worth = (route: RankedRoute) => (price > 0 ? route.netUSD : units(route));
+  all.sort((a, b) => worth(b) - worth(a));
 
   const eligible = all.filter((r) => !r.overCap && !r.suspicious && !r.estimateOnly);
   const best = eligible[0];
   if (best) {
     best.badges.unshift('best');
-    const floor = best.netUSD - Math.abs(best.netUSD) * (CLOSE_PCT / 100);
-    const close = eligible.filter((r) => r.netUSD >= floor);
+    const floor = worth(best) - Math.abs(worth(best)) * (CLOSE_PCT / 100);
+    const close = eligible.filter((r) => worth(r) >= floor);
     const recommended = close.reduce((pick, r) => (r.reliability > pick.reliability ? r : pick), close[0]);
     recommended.badges.unshift('recommended');
   }

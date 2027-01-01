@@ -229,8 +229,8 @@ export function algorandBytes(address: string): Uint8Array | null {
   return algorandText(key) === value ? key : null;
 }
 
-/** A bech32 address (Cardano, Cosmos) with its checksum right. */
-export function isBech32(address: string, prefix: string): boolean {
+/** A bech32 address (Cardano, Cosmos, Bitcoin…) with its checksum right; `residue` tells bech32m from it. */
+export function isBech32(address: string, prefix: string, residue = 1): boolean {
   const value = address.trim();
   if (!value.startsWith(`${prefix}1`)) return false;
   const data = [...value.slice(prefix.length + 1)].map((c) => 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'.indexOf(c));
@@ -244,7 +244,7 @@ export function isBech32(address: string, prefix: string): boolean {
       if ((top >> i) & 1) check ^= g;
     });
   }
-  return check === 1;
+  return check === residue;
 }
 
 /** Networks with their own short token list, kept here. */
@@ -266,7 +266,19 @@ export function seedChains(saved: unknown): void {
   const valid = saved.filter(
     (c: any) => c && typeof c.id === 'number' && typeof c.key === 'string' && typeof c.name === 'string' && typeof c.nativeAddress === 'string'
   );
-  if (valid.length) lastGoodChains = valid as BrChain[];
+  // The list may be from an older version: the networks kept here come from here.
+  if (valid.length) lastGoodChains = withOwnChains((valid as BrChain[]).filter((c) => !isExtraChain(c.id)));
+}
+
+/** LI.FI's networks and the ones it lacks, in the order shown. */
+function withOwnChains(listed: BrChain[]): BrChain[] {
+  const chains = [...listed];
+  for (const own of [...EXTRA_COINS.map((coin) => coin.chain), ...OWN_CHAINS]) if (!chains.some((c) => c.id === own.id)) chains.push(own);
+  const rank = (id: number) => {
+    const i = POPULAR.indexOf(id);
+    return i === -1 ? POPULAR.length : i;
+  };
+  return chains.sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
 }
 
 const CHAIN_ATTEMPT_TIMEOUT_MS = 15_000;
@@ -311,13 +323,7 @@ export function fetchChains(): Promise<BrChain[]> {
           nativeAddress: c.nativeToken?.address ?? '0x0000000000000000000000000000000000000000',
           explorer: String(c.metamask?.blockExplorerUrls?.[0] ?? '').replace(/\/+$/, '') || undefined,
         }));
-      for (const coin of EXTRA_COINS) if (!chains.some((c) => c.id === coin.chain.id)) chains.push(coin.chain);
-      for (const own of OWN_CHAINS) if (!chains.some((c) => c.id === own.id)) chains.push(own);
-      const rank = (id: number) => {
-        const i = POPULAR.indexOf(id);
-        return i === -1 ? POPULAR.length : i;
-      };
-      const sorted = chains.sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
+      const sorted = withOwnChains(chains);
       lastGoodChains = sorted;
       servedFallback = false;
       return sorted;
@@ -446,7 +452,7 @@ async function confirmByCoinGecko(tokens: BrToken[], chain?: BrChain): Promise<B
 /** USD price from CoinGecko, else (it limits requests) from DefiLlama; DASH falls back to Maya's pool price. */
 async function extraPrice(coin: ExtraCoin): Promise<number> {
   try {
-    const res = await fetch(`${COINGECKO_API}/simple/price?ids=${coin.coingeckoId}&vs_currencies=usd`);
+    const res = await fetch(`${COINGECKO_API}/simple/price?ids=${coin.coingeckoId}&vs_currencies=usd`, { signal: AbortSignal.timeout(COINGECKO_TIMEOUT_MS) });
     const price = Number((await res.json())?.[coin.coingeckoId]?.usd);
     if (price > 0) return price;
   } catch {
@@ -461,7 +467,7 @@ async function extraPrice(coin: ExtraCoin): Promise<number> {
     /* fall through */
   }
   if (coin.chain.id !== DASH_CHAIN_ID) return 0;
-  const res = await fetch('https://midgard.mayachain.info/v2/pool/DASH.DASH');
+  const res = await fetch('https://midgard.mayachain.info/v2/pool/DASH.DASH', { signal: AbortSignal.timeout(10_000) });
   return Number((await res.json())?.assetPriceUSD) || 0;
 }
 
@@ -659,13 +665,17 @@ const OWN_TOKENS: Record<number, () => Promise<BrToken[]>> = {
   [ALGORAND_CHAIN_ID]: () => listedTokens(ALGORAND_CHAIN, ALGORAND_TOKENS),
 };
 
+/** Ethereum's list is several megabytes. */
+const TOKENS_TIMEOUT_MS = 60_000;
+const UNPRICED_MS = 30_000;
+
 export function fetchTokens(chainId: number): Promise<BrToken[]> {
   const hit = tokensCache.get(chainId);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.promise;
   const extra = extraOf(chainId);
   const own = OWN_TOKENS[chainId];
   const promise = own ? own() : extra ? extraTokens(extra) : Promise.all([
-    fetch(`${LIFI_API}/tokens?chains=${chainId}`).then((res) => {
+    fetch(`${LIFI_API}/tokens?chains=${chainId}`, { signal: AbortSignal.timeout(TOKENS_TIMEOUT_MS) }).then((res) => {
       if (!res.ok) throw new Error(`tokens: ${res.status}`);
       return res.json();
     }),
@@ -675,10 +685,17 @@ export function fetchTokens(chainId: number): Promise<BrToken[]> {
     const tokens = ((body.tokens?.[chainId] ?? []) as any[]).map((t) => withNativeTrust(toToken(t), chain));
     return sortTokens(await confirmByCoinGecko(tokens, chain), chain);
   });
-  tokensCache.set(chainId, { at: Date.now(), promise });
-  promise.catch(() => {
-    if (tokensCache.get(chainId)?.promise === promise) tokensCache.delete(chainId);
-  });
+  const entry = { at: Date.now(), promise };
+  tokensCache.set(chainId, entry);
+  promise.then(
+    // The price sources limit requests: a coin left without a price is asked for again soon.
+    (list) => {
+      if (isExtraChain(chainId) && !list[0]?.priceUSD) entry.at = Date.now() - CACHE_MS + UNPRICED_MS;
+    },
+    () => {
+      if (tokensCache.get(chainId) === entry) tokensCache.delete(chainId);
+    }
+  );
   return promise;
 }
 
@@ -709,6 +726,13 @@ export async function fetchToken(chainId: number, address: string): Promise<BrTo
 
 export const isNative = (chain: BrChain, token: BrToken) =>
   token.address.toLowerCase() === chain.nativeAddress.toLowerCase();
+
+/** USD price of a network's own coin, for fees charged in it; 0 when unknown. */
+export const nativePriceOf = (chain: BrChain): Promise<number> =>
+  fetchTokens(chain.id).then(
+    (list) => list.find((token) => isNative(chain, token))?.priceUSD ?? 0,
+    () => 0
+  );
 
 const STABLES = new Set([
   'USDC', 'USDT', 'DAI', 'USDS', 'USDE', 'FRAX', 'LUSD', 'BOLD', 'PYUSD', 'USDC.E', 'USDT0',

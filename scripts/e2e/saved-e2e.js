@@ -33,8 +33,8 @@ http.createServer((req, res) => {
   fs.createReadStream(full).pipe(res);
 }).listen(PORT, '127.0.0.1');
 
-const LTC = 'LTestSavedAddress1111111111111111';
-const DOGE = 'DTestDogeAddress11111111111111111';
+const LTC = 'LWHyvr3h1cBi3yTd5SY93qfJDKTjDV83LN';
+const DOGE = 'D8T7ksYXFWxjYPvTsRTk3KWhoSAH3r8ydL';
 const DASH = 'XTestDashAddress111111111111111111';
 app.whenReady().then(async () => {
   const cm = new BrowserWindow({ show: false, width: 1300, height: 1000, webPreferences: { partition: 'saved-cm-' + Date.now() } });
@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
     const gone = await until(() => c(`!(${field('Litecoin')})`), 5000);
     check('the Litecoin field gives way to the saved address', !!gone);
     const btn1 = await until(async () => { const b = await button(); return /Litecoin/.test(b) && b; }, 5000);
-    check('wallet button shows the saved Litecoin address', !!btn1 && /Litecoin LTes/.test(btn1), btn1);
+    check('wallet button shows the saved Litecoin address', !!btn1 && /Litecoin LWHy/.test(btn1), btn1);
     await sleep(200);
     const stored1 = await lastStore();
     check('saved to data/wallets.json (wallet store)', !!stored1 && stored1.includes(LTC) && JSON.parse(stored1).use.ltc === LTC, stored1);
@@ -88,7 +88,7 @@ app.whenReady().then(async () => {
     await typeInto(`document.querySelectorAll('.br-saved-form__input')[1]`, 'Cold');
     await c(`document.querySelector('.br-saved-form button[type=submit]').click()`);
     const rows2 = await until(async () => { const r = await savedRows(); return r.length === 2 && r; }, 3000);
-    check('Dogecoin address saved with its name, in use', !!rows2 && rows2.some((r) => /^Dogecoin Cold DTes/.test(r.text) && r.on && !r.pair), JSON.stringify(rows2));
+    check('Dogecoin address saved with its name, in use', !!rows2 && rows2.some((r) => /^Dogecoin Cold D8T7/.test(r.text) && r.on && !r.pair), JSON.stringify(rows2));
     // 6. Remove.
     await c(`[...document.querySelectorAll('.br-saved-row')].find(r=>/Dogecoin/.test(r.innerText)).querySelector('.br-saved-row__remove').click()`);
     const rows3 = await until(async () => { const r = await savedRows(); return r.length === 1 && r; }, 3000);
@@ -108,7 +108,7 @@ app.whenReady().then(async () => {
     await until(() => c('!!window.CoinmanExchangeBestRate'), 30000);
     await c(`window.__br = CoinmanExchangeBestRate.mount({ container: document.getElementById('br'), initialSettings: { bestRate: { lang: 'ru', from: { chainId: 30000000000006, token: '0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d' }, to: { chainId: 30000000000002, token: 'ltc' }, amount: '100000' } } }); true`);
     const btn2 = await until(async () => { const b = await button(); return /Litecoin/.test(b) && b; }, 30000);
-    check('after a restart STRK → LTC uses the saved Litecoin address', !!btn2 && /Litecoin LTes/.test(btn2), btn2);
+    check('after a restart STRK → LTC uses the saved Litecoin address', !!btn2 && /Litecoin LWHy/.test(btn2), btn2);
     const layout = await c(`(function(){ var h=document.querySelector('.br-form__head').getBoundingClientRect(); var w=document.querySelector('.br-wallet').getBoundingClientRect(); var l=document.querySelector('.br-lang').getBoundingClientRect(); var f=document.querySelector('.br-form').getBoundingClientRect(); return JSON.stringify({ below: w.top >= h.bottom, langInside: l.right <= f.right, wide: Math.round(w.width) }); })()`);
     const L = JSON.parse(layout);
     check('wallet button sits on its own line under the title; RU/EN fully visible', L.below && L.langInside && L.wide > 300, layout);

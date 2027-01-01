@@ -5,13 +5,14 @@ import { getWalletStatus, subscribeWalletStatus, wagmiConfig } from '../../walle
 import { openExternal } from '../../earn/openExternal';
 import { diag } from '../../diag';
 import { BrChain, ChainType, BrToken, ProviderId, QuoteRequest, RouteQuote } from './types';
-import { chainsAreFallback, fetchChains, fetchToken, fetchTokens, isNative, seedChains } from './catalog';
+import { chainsAreFallback, fetchChains, fetchToken, fetchTokens, isNative, nativePriceOf, seedChains } from './catalog';
 import {
   CLOSE_PCT,
   FEE_CAP_PCT,
   Failure,
   PROVIDER_FEES,
   PROVIDERS,
+  askedProviders,
   largestRoute,
   otherSites,
   rankRoutes,
@@ -164,6 +165,11 @@ const MEMO_NETWORKS: ChainType[] = ['TON', 'XRPL', 'STELLAR', 'COSMOS'];
 const SLIPPAGES = [10, 25, 50, 100];
 const FEE_CAPS = [0, 0.05, 0.1, FEE_CAP_PCT];
 const SEARCH_DELAY_MS = 700;
+/** How long a search waits for the price of the source network's coin (its token list may still be loading). */
+const NATIVE_PRICE_WAIT_MS = 4_000;
+/** The saved pair is looked up again when LI.FI did not answer at the start. */
+const RESTORE_TRIES = 3;
+const RESTORE_PAUSE_MS = 15_000;
 /** Two services in a row take longer than one. */
 const TWO_STEP_TIMEOUT_MS = 30_000;
 /** Below this an empty list is about the pair, not the size. */
@@ -225,7 +231,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const [evmAddress, setEvmAddress] = useState<string | undefined>(getWalletStatus().address);
   /** The selected wallet is not connected: quotes and balance for it, no signing. */
   const [viewOnly, setViewOnly] = useState(getWalletStatus().readOnly);
-  const [nativePrice, setNativePrice] = useState(0);
+  const [nativePrice, setNativePrice] = useState<{ chainId: number; usd: number } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [routes, setRoutes] = useState<RouteQuote[]>([]);
@@ -248,7 +254,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const [smallerBusy, setSmallerBusy] = useState<string | null>(null);
   /** The OneKey link (Exchange → Connect wallet → OneKey): its Starknet account signs Starknet swaps. */
   const [oneKey, setOneKey] = useState<OneKeyStatus>(oneKeyLink.getStatus());
-  const [networkError, setNetworkError] = useState<string | null>(null);
+  const [networkError, setNetworkError] = useState<{ network: AccountNetwork; text: string } | null>(null);
   const oneKeyAccount = oneKey.starknet ?? undefined;
   const oneKeyReady = oneKey.state === 'connected' && !!oneKey.starknet;
   const [depositing, setDepositing] = useState<RankedRoute | null>(null);
@@ -259,7 +265,6 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const [receiverBox, setReceiverBox] = useState(false);
   const [receiverText, setReceiverText] = useState('');
   const [showHistory, setShowHistory] = useState(false);
-  const closeHistory = useCallback(() => setShowHistory(false), []);
 
   // Transfers that were still on their way at the last close are followed
   // again in the background, so their outcome lands in the history.
@@ -269,6 +274,17 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     followRef.current = controller;
     void resumePending(controller.signal);
     return () => controller.abort();
+  }, []);
+
+  /** A swap window closed: fresh quotes after a finished swap; one still on its way is followed from here. */
+  const afterSwap = (finished: boolean) => {
+    if (finished) setRefreshTick((n) => n + 1);
+    else void resumePending(followRef.current.signal);
+  };
+  const closeHistory = useCallback(() => {
+    setShowHistory(false);
+    // What the list was following goes on here.
+    window.setTimeout(() => void resumePending(followRef.current.signal), 1_000);
   }, []);
 
   const update = useCallback(
@@ -301,6 +317,17 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const savedChainsRef = useRef<unknown>(initialSettings?.bestRateChains);
   const [chainsFallback, setChainsFallback] = useState(false);
   const [chainsLoading, setChainsLoading] = useState(false);
+  /** The saved pair; a token picked in the meantime stays. False when one could not be looked up. */
+  const restoreTokens = useCallback(async () => {
+    const load = async (pick: Pick, set: React.Dispatch<React.SetStateAction<BrToken | null>>) => {
+      const token = await resolveToken(pick).catch(() => null);
+      if (token) set((prev) => prev ?? token);
+      return !!token;
+    };
+    const found = await Promise.all([load(saved.from ?? DEFAULT_FROM, setFromToken), load(saved.to ?? DEFAULT_TO, setToToken)]);
+    return found.every(Boolean);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const loadChains = useCallback(() => {
     setChainsLoading(true);
     fetchChains()
@@ -322,8 +349,16 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   useEffect(() => {
     seedChains(initialSettings?.bestRateChains);
     loadChains();
-    void resolveToken(saved.from ?? DEFAULT_FROM).then(setFromToken);
-    void resolveToken(saved.to ?? DEFAULT_TO).then(setToToken);
+    let timer = 0;
+    let stopped = false;
+    const attempt = async (left: number) => {
+      if (!(await restoreTokens()) && left > 0 && !stopped) timer = window.setTimeout(() => void attempt(left - 1), RESTORE_PAUSE_MS);
+    };
+    void attempt(RESTORE_TRIES);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -333,16 +368,15 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   useEffect(() => {
     if (!fromChain) return;
     let cancelled = false;
-    fetchTokens(fromChain.id)
-      .then((list) => {
-        const native = list.find((t) => isNative(fromChain, t));
-        if (!cancelled) setNativePrice(native?.priceUSD ?? 0);
-      })
-      .catch(() => undefined);
+    void nativePriceOf(fromChain).then((usd) => {
+      if (!cancelled && usd > 0) setNativePrice({ chainId: fromChain.id, usd });
+    });
     return () => {
       cancelled = true;
     };
-  }, [fromChain]);
+  }, [fromChain, refreshTick]);
+  // Never another network's price: it would turn a fee of cents into tens of dollars.
+  const nativePriceUSD = nativePrice && nativePrice.chainId === fromChain?.id ? nativePrice.usd : 0;
 
   // A picked token keeps the price it was picked with; renew it from the
   // (10-minute) token list so the "too good to be true" check compares fresh prices.
@@ -536,13 +570,13 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
       fromAddress: fromAddress && isAddressFor(fromChain, fromAddress) ? fromAddress : undefined,
       toAddress: toAddress && isAddressFor(toChain, toAddress) ? toAddress : undefined,
       slippageBps: settings.slippageBps ?? 50,
-      fromNativePriceUSD: nativePrice,
+      fromNativePriceUSD: nativePriceUSD,
       nearApiKey: settings.nearApiKey?.trim() || undefined,
       relayApiKey: settings.relayApiKey?.trim() || undefined,
       chainflipKey: settings.chainflipKey?.trim() || undefined,
       privateSwap: !!settings.privateSwap,
     };
-  }, [fromChain, toChain, fromToken, toToken, amount, fromAddress, toAddress, settings.slippageBps, nativePrice, settings.nearApiKey, settings.relayApiKey, settings.chainflipKey, settings.privateSwap]);
+  }, [fromChain, toChain, fromToken, toToken, amount, fromAddress, toAddress, settings.slippageBps, nativePriceUSD, settings.nearApiKey, settings.relayApiKey, settings.chainflipKey, settings.privateSwap]);
 
   const disabled = useMemo(() => new Set(settings.disabled ?? []), [settings.disabled]);
   const requestKey = request
@@ -555,8 +589,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
         request.fromAddress,
         request.toAddress,
         request.slippageBps,
-        request.nearApiKey ? 'key' : '',
-        request.relayApiKey ? 'relay-key' : '',
+        request.nearApiKey,
+        request.relayApiKey,
         request.privateSwap ? 'private' : '',
         [...disabled].sort().join(','),
         refreshTick,
@@ -568,21 +602,29 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   requestRef.current = request;
 
   useEffect(() => {
-    const req = requestRef.current;
+    const asked = requestRef.current;
     setRoutes([]);
     setFailures([]);
     setTwoStep({ quote: null, note: null });
     setSmaller(null);
     setSmallerPending(false);
     setSmallerBusy(null);
-    if (!req) {
+    if (!asked) {
       setPending(0);
       return;
     }
     const controller = new AbortController();
     const enabled = (id: ProviderId) => !disabled.has(id);
-    const timer = setTimeout(() => {
-      setPending(PROVIDERS.filter((p) => enabled(p.id)).length);
+    // From the first moment: until the answers are in, "no route" would be untrue.
+    setPending(askedProviders(asked, enabled).length);
+    const timer = setTimeout(async () => {
+      // The request was made before the price of a newly chosen network's coin was known.
+      const price = await Promise.race([
+        nativePriceOf(asked.fromChain),
+        new Promise<number>((resolve) => setTimeout(() => resolve(0), NATIVE_PRICE_WAIT_MS)),
+      ]);
+      if (controller.signal.aborted) return;
+      const req = { ...asked, fromNativePriceUSD: price || asked.fromNativePriceUSD };
       if (twoStepFits(req)) {
         const stop = AbortSignal.any([controller.signal, AbortSignal.timeout(TWO_STEP_TIMEOUT_MS)]);
         twoStepQuote(req, enabled, stop).then(
@@ -637,7 +679,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     if (!twoStep.quote || !request) return null;
     const { ranked } = rankRoutes([twoStep.quote], request, feeCap);
     const route = ranked[0];
-    if (!route || route.suspicious) return null;
+    // Without the coin's price the two cannot be compared.
+    if (!route || route.suspicious || (bestNet != null && !(request.toToken.priceUSD > 0))) return null;
     return bestNet == null || route.netUSD > bestNet * (1 + CLOSE_PCT / 100) ? { ...route, badges: [] } : null;
   }, [twoStep.quote, request, feeCap, bestNet]);
   // Routes signable in the app first, site-only ones below; each list shows
@@ -666,15 +709,24 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     };
   }, [ranking, request]);
 
+  /** A receiver typed for one network must not serve another: some write addresses alike (Sui, Aptos and Starknet; Bitcoin and Litecoin). */
+  const dropReceiver = (next?: BrChain) => {
+    if (!next || !toChain || addressKey(next) !== addressKey(toChain)) setReceiverText('');
+  };
+
   const choose = (side: 'from' | 'to', chain: BrChain, token: BrToken) => {
     if (side === 'from') setFromToken(token);
-    else setToToken(token);
+    else {
+      dropReceiver(chain);
+      setToToken(token);
+    }
     update({ [side]: { chainId: chain.id, token: token.address } });
     setPicker(null);
   };
 
   const flip = () => {
     if (!fromToken || !toToken) return;
+    dropReceiver(fromChain);
     setFromToken(toToken);
     setToToken(fromToken);
     update({
@@ -721,12 +773,13 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           title={oneKey.networksReady ? undefined : t('Reload the CoinMan tab in OneKey first')}
           onClick={() => {
             (window as any).AppOneKey?.openOneKey?.();
-            void oneKeyLink.connectNetwork(network).catch((err) => setNetworkError(String(err?.message ?? err)));
+            setNetworkError(null);
+            void oneKeyLink.connectNetwork(network).catch((err) => setNetworkError({ network, text: String(err?.message ?? err) }));
           }}
         >
           {t('Get the {network} address from OneKey', { network: label })}
         </button>
-        {networkError && <span className="br-warn"> {networkError}</span>}
+        {networkError?.network === network && <span className="br-warn"> {networkError.text}</span>}
       </span>
     );
   };
@@ -807,7 +860,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     const [from, to] = await Promise.all([
       resolveToken({ chainId: record.to.chainId, token: record.to.address }),
       resolveToken({ chainId: record.to.chainId, token: record.next!.token }),
-    ]);
+    ]).catch(() => [null, null]);
     if (!from || !to) return;
     const text = formatUnits(amount, from.decimals);
     setReceiverBox(false);
@@ -1204,7 +1257,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           {(loadError || chainsFallback) && (
             <div className="br-warn">
               {loadError ?? t('LI.FI is not answering: networks are from the last successful load.')}{' '}
-              <button type="button" className="br-btn br-btn--ghost" disabled={chainsLoading} onClick={loadChains}>
+              <button type="button" className="br-btn br-btn--ghost" disabled={chainsLoading} onClick={() => { loadChains(); void restoreTokens(); }}>
                 {chainsLoading ? t('Loading…') : t('Retry')}
               </button>
             </div>
@@ -1413,7 +1466,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           req={request}
           onClose={(finished) => {
             setExecuting(null);
-            if (finished) setRefreshTick((n) => n + 1);
+            afterSwap(finished);
           }}
         />
       )}
@@ -1450,7 +1503,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           req={request}
           onClose={(finished) => {
             setStarknetExecuting(null);
-            if (finished) setRefreshTick((n) => n + 1);
+            afterSwap(finished);
           }}
         />
       )}
@@ -1461,7 +1514,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           req={request}
           onClose={(finished) => {
             setAlgorandExecuting(null);
-            if (finished) setRefreshTick((n) => n + 1);
+            afterSwap(finished);
           }}
         />
       )}
@@ -1472,7 +1525,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           req={request}
           onClose={(finished) => {
             setTronExecuting(null);
-            if (finished) setRefreshTick((n) => n + 1);
+            afterSwap(finished);
           }}
         />
       )}
@@ -1483,7 +1536,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           req={request}
           onClose={(finished) => {
             setTonExecuting(null);
-            if (finished) setRefreshTick((n) => n + 1);
+            afterSwap(finished);
           }}
         />
       )}
