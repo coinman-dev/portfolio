@@ -29,6 +29,8 @@ export type StatusRef =
   | { kind: 'layerzero' }
   /** A NEAR Intents (1Click) deposit address, followed until the payout. */
   | { kind: 'near'; depositAddress: string; depositMemo?: string }
+  /** A Chainflip deposit channel (`block-Network-number`), followed until the payout. */
+  | { kind: 'chainflip'; channel: string }
   /** A swap within TON signed in OneKey, followed by the hash of the signed message. */
   | { kind: 'ton'; account: string; toWallet: string | null; min: string };
 

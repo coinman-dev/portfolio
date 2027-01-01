@@ -566,7 +566,7 @@ export const RU: Record<string, string> = {
     'Укажите адрес своего кошелька, а не счёта на бирже.',
   'The payout goes to the same address you send from: a private swap hides nothing then. Receive to another address of yours.':
     'Выплата идёт на тот же адрес, с которого вы отправляете: тогда приватный обмен ничего не скрывает. Получайте на другой свой адрес.',
-  'Asking NEAR Intents for a deposit address…': 'Запрашиваю у NEAR Intents адрес депозита…',
+  'Asking {service} for a deposit address…': 'Запрашиваю у {service} адрес депозита…',
   'To the one-time deposit address': 'На одноразовый адрес депозита',
   'made for this swap only; do not send to it twice':
     'создан только для этого обмена; не отправляйте на него дважды',
@@ -578,10 +578,59 @@ export const RU: Record<string, string> = {
     'После отправки: ID вашей транзакции (необязательно)',
   'speeds the swap up; without it NEAR Intents waits for the deposit to show':
     'ускоряет обмен; без него NEAR Intents ждёт, пока депозит появится',
-  'NEAR Intents refunded the deposit to the refund address.':
-    'NEAR Intents вернул депозит на адрес возврата.',
+  '{service} refunded the deposit to the refund address.': '{service} вернул депозит на адрес возврата.',
   'The swap failed{detail}.': 'Обмен не удался{detail}.',
   'Get the deposit address': 'Получить адрес депозита',
+  // Chainflip
+  'only between networks': 'только между сетями',
+  'Chainflip pools': 'пулы Chainflip',
+  'Chainflip pools, in {count} parts': 'пулы Chainflip, {count} частями',
+  'Chainflip warns of little liquidity for this pair right now':
+    'Chainflip предупреждает: для этой пары сейчас мало ликвидности',
+  '0.10% of the network + 0.05% of the broker; BTC, SOL, TRX, USDT on Tron and others, by a deposit address':
+    '0,10% сети + 0,05% посредника; BTC, SOL, TRX, USDT в Tron и другие, через адрес депозита',
+  '0.10% of the network and 0.05% of the broker, already taken off': '0,10% сети и 0,05% посредника, уже вычтены',
+  'Receiving the deposit': 'Приём депозита',
+  'Chainflip network fee': 'Комиссия сети Chainflip',
+  'Broker fee (chainflip-broker.io)': 'Комиссия посредника (chainflip-broker.io)',
+  'Sending the payout': 'Отправка выплаты',
+  'Chainflip broker API key': 'API-ключ посредника Chainflip',
+  'Built in; put your own from chainflip-broker.io to use it instead':
+    'Уже встроен; можно указать свой с chainflip-broker.io',
+  'the Chainflip broker did not accept the API key: put your own free key from chainflip-broker.io in Best Rate settings (gear)':
+    'посредник Chainflip не принял API-ключ: вставьте свой бесплатный ключ с chainflip-broker.io в настройках Best Rate (шестерёнка)',
+  'no deposit address in the answer': 'в ответе нет адреса депозита',
+  'By Chainflip the deposit address does not match the request ({what}). Do not send anything to it.':
+    'По данным Chainflip адрес депозита не соответствует запросу ({what}). Ничего на него не отправляйте.',
+  'coin to send': 'монета отправки',
+  'coin to receive': 'монета получения',
+  'receiver': 'получатель',
+  'refund address': 'адрес возврата',
+  'minimum price': 'минимальная цена',
+  'broker fee': 'комиссия посредника',
+  'kind of payout': 'вид выплаты',
+  'number of parts': 'число частей',
+  'closing time': 'срок действия',
+  'Chainflip has not confirmed the deposit address. Nothing was sent: try again in a few minutes.':
+    'Chainflip не подтвердил адрес депозита. Ничего не отправлено: попробуйте через несколько минут.',
+  'the deposit address closes too soon: ask for a new one': 'адрес депозита скоро закроется: запросите новый',
+  'Return the coins if the price falls by more than': 'Вернуть монеты, если цена упадёт больше чем на',
+  'advised by Chainflip': 'советует Chainflip',
+  'The price is fixed only when the deposit is confirmed. A small limit protects the amount but returns the coins more often, less the network fees.':
+    'Цена фиксируется, только когда депозит подтверждён. Малый предел защищает сумму, но монеты чаще возвращаются, за вычетом комиссий сети.',
+  'Checking the address with the Chainflip network, up to a minute…': 'Сверяю адрес с сетью Chainflip, до минуты…',
+  'Checked with the Chainflip network: the address, the receiver, the refund address and the minimum match.':
+    'Сверено с сетью Chainflip: адрес, получатель, адрес возврата и минимум совпадают.',
+  'see it on Chainflip': 'посмотреть на Chainflip',
+  'The address closes on {date}: coins that are confirmed later are lost. Set a normal network fee, not the lowest.':
+    'Адрес закроется {date}: монеты, подтверждённые позже, пропадут. Ставьте обычную комиссию сети, а не самую низкую.',
+  'waiting for the deposit': 'ожидается депозит',
+  'the deposit is being confirmed': 'депозит подтверждается',
+  'the payout is on its way': 'выплата в пути',
+  'a part was returned to the refund address': 'часть вернулась на адрес возврата',
+  'the deposit address has closed and no deposit came': 'адрес депозита закрылся, депозит не пришёл',
+  'no wallet connection: send to the address shown, with the memo when there is one':
+    'без подключения кошелька: отправьте на показанный адрес, с memo, если он указан',
   'Private swap': 'Приватный обмен',
   'only routes that hide which deposit paid for which payout':
     'только маршруты, скрывающие, какой депозит оплатил какую выплату',

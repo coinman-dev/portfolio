@@ -46,11 +46,13 @@ export interface QuoteRequest {
   nearApiKey?: string;
   /** The user's own Relay key: without one Relay gives only a few quotes in a row. */
   relayApiKey?: string;
+  /** The user's own chainflip-broker.io key, instead of the one built in. */
+  chainflipKey?: string;
   /** Private swap: only services that hide the link between sender and receiver. */
   privateSwap?: boolean;
 }
 
-export type ProviderId = 'lifi' | 'jumper' | 'socket' | 'relay' | 'kyberswap' | 'cow' | 'debridge' | 'near' | 'maya' | 'thorchain' | 'across' | 'velora' | 'sushi' | 'jupiter' | 'cetus' | 'mayan' | 'layerswap' | 'rhino' | 'avnu' | 'fibrous' | 'ekubo' | 'stonfi' | 'swapcoffee' | 'dedust' | 'tenet';
+export type ProviderId = 'lifi' | 'jumper' | 'socket' | 'relay' | 'kyberswap' | 'cow' | 'debridge' | 'near' | 'maya' | 'thorchain' | 'across' | 'velora' | 'sushi' | 'jupiter' | 'cetus' | 'mayan' | 'layerswap' | 'rhino' | 'avnu' | 'fibrous' | 'ekubo' | 'stonfi' | 'swapcoffee' | 'dedust' | 'tenet' | 'chainflip';
 
 /** 3 — long-running, heavily used; 2 — established but newer or thinner; 1 — unknown. */
 export type Reliability = 1 | 2 | 3;
@@ -110,6 +112,8 @@ export interface RouteQuote {
   twoStep?: TwoStep;
   /** Maya Protocol / THORChain route: streamed in sub-swaps or swapped at once. */
   thorlike?: { streaming: boolean };
+  /** Chainflip route: swapped at once or in parts, and the price drop its minimum allows for. */
+  chainflip?: { dca?: { chunks: number; interval: number }; slippagePct: number };
   /** The pools or reserves are thin for this size: it may fill only partly. */
   capacityWarning?: string;
   /** What the tight pool or vault holds, e.g. "193,718 USDT". */

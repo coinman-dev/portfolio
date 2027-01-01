@@ -821,6 +821,10 @@
   text-decoration: line-through;
 }
 
+.br-deposit__slip {
+  align-self: flex-start;
+}
+
 .br-deposit__rules {
   display: flex;
   flex-direction: column;
@@ -940,7 +944,7 @@
   border-color: rgba(255, 140, 0, 0.5);
 }
 
-.br-section + .br-section {
+.br-section ~ .br-section {
   margin-top: 18px;
   padding-top: 14px;
   border-top: 1px solid var(--br-line);

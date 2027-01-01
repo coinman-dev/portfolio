@@ -3,11 +3,14 @@ import { diag } from '../../diag';
 import { QuoteRequest } from './types';
 import { RankedRoute } from './search';
 import { amountUSD, humanAmount } from './providers/common';
-import { NearDeposit, nearDeposit, nearSubmitDeposit } from './providers/near';
+import { nearDeposit, nearSubmitDeposit } from './providers/near';
+import { chainflipDeposit, chainflipScanUrl } from './providers/chainflip';
+import { openExternal } from '../../earn/openExternal';
 import { formatAmount, formatDuration, formatUSD, isAddressFor, addressName } from './format';
-import { useT } from './i18n';
+import { intlLocale, useT } from './i18n';
 import { recordDeposit, saveRecord } from './history';
 import { Delivery, watchDelivery } from './execute/status';
+import { StatusRef } from './execute/plan';
 
 const Copy: React.FC<{ value: string }> = ({ value }) => {
   const t = useT();
@@ -28,6 +31,21 @@ const Copy: React.FC<{ value: string }> = ({ value }) => {
   );
 };
 
+/** What either service gives: an address to send to, until `deadline`. */
+interface OneTimeDeposit {
+  address: string;
+  memo?: string;
+  amountIn: bigint;
+  amountOut: bigint;
+  minAmountOut: bigint;
+  deadline: number;
+  timeEstimate?: number;
+  /** Chainflip's id of the address. */
+  channel?: string;
+  /** When Chainflip closes the address. */
+  closes?: number;
+}
+
 interface Props {
   route: RankedRoute;
   req: QuoteRequest;
@@ -37,21 +55,29 @@ interface Props {
 }
 
 /**
- * NEAR Intents (1Click) by hand: the refund address is confirmed first, then
- * 1Click gives a one-time deposit address; the user sends exactly the amount
- * from any wallet and the swap is followed until the payout. With "Private
- * swap" on, the quote asks for Confidential Intents.
+ * NEAR Intents (1Click) and Chainflip by hand: the refund address is confirmed
+ * first, then the service gives a one-time deposit address; the user sends
+ * exactly the amount from any wallet and the swap is followed until the payout.
+ * With "Private swap" on, the NEAR quote asks for Confidential Intents. A
+ * Chainflip address is shown only after Chainflip itself has confirmed it.
  */
-export const NearDepositPanel: React.FC<Props> = (props) => {
+export const OneTimeDepositPanel: React.FC<Props> = (props) => {
   const [{ route, req }] = useState(() => ({ route: props.route, req: props.req }));
   const { onClose } = props;
+  const chainflip = route.provider === 'chainflip';
+  const service = chainflip ? 'Chainflip' : 'NEAR Intents';
   const t = useT();
   const [refund, setRefund] = useState(() =>
     props.refundGuess && isAddressFor(req.fromChain, props.refundGuess) ? props.refundGuess : ''
   );
-  const [deposit, setDeposit] = useState<NearDeposit | null>(null);
+  const [deposit, setDeposit] = useState<OneTimeDeposit | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [checking, setChecking] = useState(false);
+  // Chainflip: how far the price may fall before the coins are returned.
+  const advised = route.chainflip?.slippagePct ?? 1;
+  const own = req.slippageBps / 100;
+  const [slippage, setSlippage] = useState(advised);
   const [now, setNow] = useState(() => Date.now());
   const [txid, setTxid] = useState('');
   const [following, setFollowing] = useState(false);
@@ -85,15 +111,28 @@ export const NearDepositPanel: React.FC<Props> = (props) => {
     setLoading(true);
     setError(null);
     setDeposit(null);
+    setChecking(false);
     try {
-      const found = await nearDeposit(req, refund.trim(), controller.signal);
+      const found: OneTimeDeposit = chainflip
+        ? await chainflipDeposit(
+            req,
+            {
+              key: req.chainflipKey,
+              refundTo: refund.trim(),
+              slippagePct: slippage,
+              inParts: !!route.chainflip?.dca,
+              onChecking: () => !controller.signal.aborted && setChecking(true),
+            },
+            controller.signal
+          )
+        : await nearDeposit(req, refund.trim(), controller.signal);
       if (controller.signal.aborted) return;
       setDeposit(found);
       setNow(Date.now());
       diag(
         'info',
         'BESTRATE',
-        `NEAR deposit ${req.fromToken.symbol} → ${req.toToken.symbol} (${req.toChain.name})${req.privateSwap ? ' confidential' : ''}: ${found.address}`
+        `${service} deposit ${req.fromToken.symbol} → ${req.toToken.symbol} (${req.toChain.name})${req.privateSwap ? ' confidential' : ''}: ${found.address}${found.channel ? ` (${found.channel})` : ''}`
       );
     } catch (err: any) {
       if (!controller.signal.aborted) setError(t(String(err?.message ?? err)));
@@ -105,8 +144,10 @@ export const NearDepositPanel: React.FC<Props> = (props) => {
   const follow = () => {
     if (!deposit) return;
     const hash = txid.trim();
-    if (hash) void nearSubmitDeposit(deposit.address, hash, deposit.memo);
-    const statusRef = { kind: 'near' as const, depositAddress: deposit.address, depositMemo: deposit.memo };
+    if (hash && !deposit.channel) void nearSubmitDeposit(deposit.address, hash, deposit.memo);
+    const statusRef: StatusRef = deposit.channel
+      ? { kind: 'chainflip', channel: deposit.channel }
+      : { kind: 'near', depositAddress: deposit.address, depositMemo: deposit.memo };
     const record = recordDeposit({
       provider: route.provider,
       providerName: route.providerName,
@@ -173,6 +214,29 @@ export const NearDepositPanel: React.FC<Props> = (props) => {
               {refund.trim() && !refundValid && <span className="br-warn">{t('Not a valid {name} address.', { name })}</span>}
               <span className="br-muted">{t('Use an address of your own wallet, not an exchange account.')}</span>
             </label>
+            {chainflip && (
+              <div className="br-address">
+                <span className="br-side__label">{t('Return the coins if the price falls by more than')}</span>
+                <span className="br-seg br-deposit__slip">
+                  {[...new Set([own, advised])]
+                    .sort((a, b) => a - b)
+                    .map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        className={slippage === pct ? 'is-active' : ''}
+                        disabled={loading}
+                        onClick={() => setSlippage(pct)}
+                      >
+                        {pct}%{pct === advised ? ` · ${t('advised by Chainflip')}` : ''}
+                      </button>
+                    ))}
+                </span>
+                <span className="br-muted">
+                  {t('The price is fixed only when the deposit is confirmed. A small limit protects the amount but returns the coins more often, less the network fees.')}
+                </span>
+              </div>
+            )}
             {linked && (
               <div className="br-exec__sim is-bad">
                 {t('The payout goes to the same address you send from: a private swap hides nothing then. Receive to another address of yours.')}
@@ -181,7 +245,13 @@ export const NearDepositPanel: React.FC<Props> = (props) => {
           </>
         )}
 
-        {loading && <div className="br-muted br-pad">{t('Asking NEAR Intents for a deposit address…')}</div>}
+        {loading && (
+          <div className="br-muted br-pad">
+            {checking
+              ? t('Checking the address with the Chainflip network, up to a minute…')
+              : t('Asking {service} for a deposit address…', { service })}
+          </div>
+        )}
         {error && <div className="br-exec__sim is-bad">{error}</div>}
 
         {deposit && (
@@ -204,6 +274,14 @@ export const NearDepositPanel: React.FC<Props> = (props) => {
                 {deposit.address} <Copy value={deposit.address} />
               </strong>
               <span className="br-muted">{t('made for this swap only; do not send to it twice')}</span>
+              {deposit.channel && (
+                <span className="br-ok">
+                  {t('Checked with the Chainflip network: the address, the receiver, the refund address and the minimum match.')}{' '}
+                  <button type="button" className="br-link" onClick={() => openExternal(chainflipScanUrl(deposit.channel!))}>
+                    {t('see it on Chainflip')} ↗
+                  </button>
+                </span>
+              )}
             </div>
             {deposit.memo && (
               <div>
@@ -235,6 +313,13 @@ export const NearDepositPanel: React.FC<Props> = (props) => {
               {deposit.timeEstimate != null && (
                 <span className="br-muted">{t('then about {time} to arrive', { time: formatDuration(deposit.timeEstimate) })}</span>
               )}
+              {deposit.closes && (
+                <span className="br-warn">
+                  {t('The address closes on {date}: coins that are confirmed later are lost. Set a normal network fee, not the lowest.', {
+                    date: new Date(deposit.closes).toLocaleString(intlLocale()),
+                  })}
+                </span>
+              )}
             </div>
             <div>
               <span className="br-muted">{t('Refunds go to')}</span>
@@ -243,7 +328,7 @@ export const NearDepositPanel: React.FC<Props> = (props) => {
           </div>
         )}
 
-        {deposit && !expired && (
+        {deposit && !deposit.channel && !expired && (
           <label className="br-address">
             <span className="br-side__label">{t('After sending: your transaction ID (optional)')}</span>
             <input
@@ -261,7 +346,7 @@ export const NearDepositPanel: React.FC<Props> = (props) => {
             {delivery?.state === 'done'
               ? t('Done — the funds have arrived.')
               : delivery?.state === 'refunded'
-                ? t('NEAR Intents refunded the deposit to the refund address.')
+                ? t('{service} refunded the deposit to the refund address.', { service })
                 : delivery?.state === 'failed'
                   ? t('The swap failed{detail}.', { detail: delivery.detail ? ` (${delivery.detail})` : '' })
                   : t('Following the swap{detail}… You can close this window; it stays in History.', {

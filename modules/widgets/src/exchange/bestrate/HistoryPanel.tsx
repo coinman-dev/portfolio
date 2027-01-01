@@ -6,6 +6,7 @@ import { intlLocale, useT } from './i18n';
 import { thorlikeConfig } from './providers/thorlike';
 import { TON_CHAIN_ID } from './catalog';
 import { layerZeroScanUrl } from './providers/tenet';
+import { chainflipScanUrl } from './providers/chainflip';
 
 const STATUS_LABELS: Record<SwapStatus, string> = {
   sending: 'Sending',
@@ -28,6 +29,7 @@ function trackerUrl(record: SwapRecord): string | null {
     const cfg = thorlikeConfig(record.statusRef.provider);
     if (cfg) return cfg.tracker.tx(swap.hash.replace(/^0x/i, '').toUpperCase());
   }
+  if (record.statusRef.kind === 'chainflip') return chainflipScanUrl(record.statusRef.channel);
   if (record.statusRef.kind === 'debridge') {
     return `https://app.debridge.finance/order?orderId=${record.statusRef.orderId}`;
   }

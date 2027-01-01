@@ -32,7 +32,7 @@ import { StarknetPanel } from './StarknetPanel';
 import { TonPanel } from './TonPanel';
 import { accountNetworkName, ShownWallet, WalletMenu } from './WalletMenu';
 import { DepositPanel } from './DepositPanel';
-import { NearDepositPanel } from './NearDepositPanel';
+import { OneTimeDepositPanel } from './OneTimeDepositPanel';
 import { setNearApiKey } from './providers/near';
 import { isDepositChain, thorlikeConfig } from './providers/thorlike';
 import { HistoryPanel } from './HistoryPanel';
@@ -127,6 +127,7 @@ interface BestRateSettings {
   addresses?: Partial<Record<string, string>>;
   nearApiKey?: string;
   relayApiKey?: string;
+  chainflipKey?: string;
   /** Only routes that hide the deposit-payout link (NEAR Confidential Intents). */
   privateSwap?: boolean;
   lang?: Lang;
@@ -499,9 +500,10 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
       fromNativePriceUSD: nativePrice,
       nearApiKey: settings.nearApiKey?.trim() || undefined,
       relayApiKey: settings.relayApiKey?.trim() || undefined,
+      chainflipKey: settings.chainflipKey?.trim() || undefined,
       privateSwap: !!settings.privateSwap,
     };
-  }, [fromChain, toChain, fromToken, toToken, amount, fromAddress, toAddress, settings.slippageBps, nativePrice, settings.nearApiKey, settings.relayApiKey, settings.privateSwap]);
+  }, [fromChain, toChain, fromToken, toToken, amount, fromAddress, toAddress, settings.slippageBps, nativePrice, settings.nearApiKey, settings.relayApiKey, settings.chainflipKey, settings.privateSwap]);
 
   const disabled = useMemo(() => new Set(settings.disabled ?? []), [settings.disabled]);
   const requestKey = request
@@ -610,9 +612,10 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
         (STARKNET_SIGNABLE.includes(route.provider) && request.fromChain.type === 'STARKNET') ||
         (TON_SIGNABLE.includes(route.provider) && request.fromChain.type === 'TON'));
     // Maya or THORChain from Bitcoin, Dash or Zcash: the user sends to the vault by hand.
-    // A private NEAR route: the app gets a one-time deposit address, the user sends to it.
+    // A private NEAR route or Chainflip: the app gets a one-time deposit address, the user sends to it.
     const depositHere = (route: RankedRoute) => {
       if (route.provider === 'near' && route.private) return !route.estimateOnly;
+      if (route.provider === 'chainflip') return true;
       const cfg = thorlikeConfig(route.provider);
       return !!cfg && isDepositChain(cfg, request.fromChain);
     };
@@ -874,6 +877,16 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                   placeholder={t('From dashboard.relay.link — lifts its quote limit')}
                   value={settings.relayApiKey ?? ''}
                   onChange={(e) => update({ relayApiKey: e.target.value })}
+                />
+              </label>
+              <label className="br-settings__key">
+                {t('Chainflip broker API key')}
+                <input
+                  className="br-input"
+                  type="password"
+                  placeholder={t('Built in; put your own from chainflip-broker.io to use it instead')}
+                  value={settings.chainflipKey ?? ''}
+                  onChange={(e) => update({ chainflipKey: e.target.value })}
                 />
               </label>
             </div>
@@ -1211,9 +1224,11 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                 <RouteSection
                   title={t('Send from your own wallet')}
                   hint={
-                    sections.deposit.some((route) => route.provider === 'near')
+                    !sections.deposit.some((route) => thorlikeConfig(route.provider))
                       ? t('no wallet connection: send to the deposit address shown, from any wallet')
-                      : t("no wallet connection: send to the network's vault with the memo shown")
+                      : sections.deposit.every((route) => thorlikeConfig(route.provider))
+                        ? t("no wallet connection: send to the network's vault with the memo shown")
+                        : t('no wallet connection: send to the address shown, with the memo when there is one')
                   }
                   empty=""
                   routes={sections.deposit}
@@ -1308,8 +1323,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
 
       {depositing &&
         request &&
-        (depositing.provider === 'near' ? (
-          <NearDepositPanel route={depositing} req={request} refundGuess={fromAddress} onClose={() => setDepositing(null)} />
+        (depositing.provider === 'near' || depositing.provider === 'chainflip' ? (
+          <OneTimeDepositPanel route={depositing} req={request} refundGuess={fromAddress} onClose={() => setDepositing(null)} />
         ) : (
           <DepositPanel route={depositing} req={request} onClose={() => setDepositing(null)} />
         ))}

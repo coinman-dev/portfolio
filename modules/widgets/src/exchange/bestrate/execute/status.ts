@@ -2,6 +2,7 @@ import { StatusRef } from './plan';
 import { thorlikeConfig, thorlikeTxStatus } from '../providers/thorlike';
 import { acrossStatusUrl } from '../providers/across';
 import { nearStatus } from '../providers/near';
+import { chainflipStatus } from '../providers/chainflip';
 import { tonTxState } from './ton';
 import { tr } from '../i18n';
 
@@ -84,6 +85,8 @@ async function checkOnce(ref: StatusRef, hash: string, signal: AbortSignal): Pro
     }
     case 'ton':
       return tonTxState(hash, ref, signal);
+    case 'chainflip':
+      return chainflipStatus(ref.channel, signal);
     case 'near': {
       const { status } = await nearStatus(ref.depositAddress, ref.depositMemo, signal);
       if (status === 'SUCCESS') return { state: 'done' };
