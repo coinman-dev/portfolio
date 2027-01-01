@@ -31,6 +31,8 @@ export type StatusRef =
   | { kind: 'near'; depositAddress: string; depositMemo?: string }
   /** A Chainflip deposit channel (`block-Network-number`), followed until the payout. */
   | { kind: 'chainflip'; channel: string }
+  /** A swap within Tron signed in OneKey, followed by its transaction. */
+  | { kind: 'tron' }
   /** A swap within TON signed in OneKey, followed by the hash of the signed message. */
   | { kind: 'ton'; account: string; toWallet: string | null; min: string };
 

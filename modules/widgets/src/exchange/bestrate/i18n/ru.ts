@@ -669,6 +669,48 @@ export const RU: Record<string, string> = {
   // TON: STON.fi (Omniston), swap.coffee, DeDust; Relay's key
   'used for TON routes only': 'используется только для маршрутов с TON',
   'swaps within TON only': 'только обмены внутри TON',
+  // SunSwap (Tron)
+  'swaps within Tron only': 'только обмены внутри Tron',
+  'none (pool fees are in the price); within Tron only — swap here through OneKey':
+    'нет (комиссии пулов уже в цене); только внутри Tron — обмен здесь через OneKey',
+  'none of its own; the pool fee is in the price': 'своей нет; комиссия пула уже в цене',
+  'the Tron node does not answer now ({status})': 'узел Tron сейчас не отвечает ({status})',
+  'cannot read the permissions of the token: {error}': 'не удалось прочитать разрешения токена: {error}',
+  'the permission for the token does not go through: {error}': 'разрешение для токена не проходит: {error}',
+  'the Tron network has not confirmed the permission in time. Try again.':
+    'Сеть Tron не подтвердила разрешение вовремя. Попробуйте ещё раз.',
+  'OneKey signed another transaction than asked. Nothing was sent.':
+    'OneKey подписал не ту транзакцию, что запрошена. Ничего не отправлено.',
+  'OneKey returned no signature. Nothing was sent.': 'OneKey не вернул подпись. Ничего не отправлено.',
+  'the Tron network did not take the transaction: {reason}': 'сеть Tron не приняла транзакцию: {reason}',
+  'reload the CoinMan tab in OneKey first: signing Tron needs its new version':
+    'сначала обновите вкладку CoinMan в OneKey: для подписи Tron нужна её новая версия',
+  'get the Tron address from OneKey first (the link under the address field)':
+    'сначала получите адрес Tron из OneKey (ссылка под полем адреса)',
+  'the Tron address above is not your OneKey account': 'адрес Tron выше — не ваш счёт OneKey',
+  'Clear the old permission for {symbol}': 'Сбросить старое разрешение для {symbol}',
+  'Allow Permit2 to take exactly {amount} {symbol}': 'Разрешить Permit2 взять ровно {amount} {symbol}',
+  'Allow the SunSwap router to take exactly {amount} {symbol}, for 30 minutes':
+    'Разрешить роутеру SunSwap взять ровно {amount} {symbol}, на 30 минут',
+  'Swap {amount} {symbol}': 'Обменять {amount} {symbol}',
+  "SUN.io's router and its Permit2": 'роутер SUN.io и его Permit2',
+  "SUN.io's router": 'роутер SUN.io',
+  'about {amount} TRX': 'около {amount} TRX',
+  'less if the account has energy; you have {amount} TRX': 'меньше, если на счёте есть энергия; у вас {amount} TRX',
+  '{count} signatures in OneKey, one after another:': 'Подписей в OneKey: {count}, одна за другой:',
+  'Not enough TRX for the network fee: about {amount} TRX is needed.':
+    'Не хватает TRX на комиссию сети: нужно около {amount} TRX.',
+  'the time for this transaction has passed': 'время этой транзакции вышло',
+  'The swap is simulated after the permissions, right before its own signature; if it would fail or give less, it is not sent.':
+    'Сам обмен проверяется симуляцией после разрешений, прямо перед его подписью; если он не пройдёт или даст меньше, он не отправится.',
+  'The permissions are there, but the price has moved: check the new amount and confirm.':
+    'Разрешения выданы, но цена изменилась: проверьте новую сумму и подтвердите.',
+  'Step {step} of {count}.': 'Шаг {step} из {count}.',
+  'Waiting for the Tron network to confirm the permission…': 'Жду, пока сеть Tron подтвердит разрешение…',
+  'Sent. Waiting for the Tron network… You can close this window; the history follows it.':
+    'Отправлено. Жду сеть Tron… Окно можно закрыть, история проследит сама.',
+  'Cancelled in OneKey. The swap was not sent.': 'Отменено в OneKey. Обмен не отправлен.',
+  'OneKey did not answer in 5 minutes. The swap was not sent.': 'OneKey не ответил за 5 минут. Обмен не отправлен.',
   'Omniston, filled by a resolver': 'Omniston, исполняет резолвер',
   'Omniston fee': 'комиссия Omniston',
   'none within TON; 0.1% between TON and other networks — site':

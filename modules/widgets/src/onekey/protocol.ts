@@ -107,7 +107,9 @@ export const COINMAN_CHAIN = 'coinman:onekey';
 export const COINMAN_ACCOUNT = `${COINMAN_CHAIN}:page`;
 /** Signs and sends a TON transaction; pages published before 2027 do not have it. */
 export const TON_SEND_METHOD = 'coinman_sendTon';
-export const COINMAN_METHODS = ['coinman_networks', 'coinman_connectNetwork', TON_SEND_METHOD];
+/** Signs a Tron transaction; CoinMan sends it. */
+export const TRON_SIGN_METHOD = 'coinman_signTron';
+export const COINMAN_METHODS = ['coinman_networks', 'coinman_connectNetwork', TON_SEND_METHOD, TRON_SIGN_METHOD];
 export const COINMAN_EVENTS = ['coinman_accountChanged'];
 export const COINMAN_NAMESPACE = {
   chains: [COINMAN_CHAIN],
@@ -163,6 +165,19 @@ export interface SendTonParams {
   messages: TonMessage[];
   /** Unix seconds: after it the network drops the transaction. */
   validUntil: number;
+}
+
+/** `coinman_signTron` params: a transaction as TronWeb has it (hex addresses, `raw_data_hex`, `txID`). */
+export interface SignTronParams {
+  account: string;
+  transaction: { txID: string; raw_data: any; raw_data_hex: string; visible?: boolean };
+}
+
+/** The answer: the signature, and what was signed if OneKey says so. */
+export interface SignedTron {
+  signature: string;
+  txID?: string;
+  rawDataHex?: string;
 }
 
 /** `coinman_networks` answer: what OneKey offers here and the accounts already given. */

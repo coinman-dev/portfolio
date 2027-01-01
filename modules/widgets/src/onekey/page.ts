@@ -15,15 +15,18 @@ import {
   STARKNET_MAINNET_HEX,
   STARKNET_METHODS,
   TON_SEND_METHOD,
+  TRON_SIGN_METHOD,
   normalizeStarknetAddress,
   pairingCode,
   starknetAccountId,
   starknetFromAccount,
   type InvokeParams,
   type SendTonParams,
+  type SignTronParams,
+  type SignedTron,
   type SignTypedDataParams,
 } from './protocol';
-import { NETWORK_ADAPTERS, tonSend } from './networks';
+import { NETWORK_ADAPTERS, tonSend, tronHex, tronSign } from './networks';
 
 /**
  * The page's side of the OneKey link (protocol.ts): the wallet end of the
@@ -194,6 +197,31 @@ export function startRelayWallet({ client, starknet, oneKey = () => null, memory
     return { boc };
   }
 
+  /** One contract call on Tron for OneKey to show and sign, from the account CoinMan checked it for. */
+  async function signTron(params: SignTronParams): Promise<SignedTron> {
+    const transaction = params?.transaction;
+    const contracts = transaction?.raw_data?.contract;
+    const valid =
+      /^[0-9a-f]{64}$/.test(String(transaction?.txID)) &&
+      /^[0-9a-f]+$/.test(String(transaction?.raw_data_hex)) &&
+      Array.isArray(contracts) &&
+      contracts.length === 1 &&
+      contracts[0]?.type === 'TriggerSmartContract' &&
+      contracts[0].parameter?.value?.owner_address === tronHex(String(params.account));
+    if (!valid) throw Object.assign(new Error('Not a valid Tron transaction'), { code: -32602 });
+    const root = oneKey();
+    if (!NETWORK_ADAPTERS.tron.available(root)) throw Object.assign(new Error('OneKey does not offer Tron here.'), { code: 5100 });
+    const now = await NETWORK_ADAPTERS.tron.silent!(root).catch(() => '');
+    if (!now) throw Object.assign(new Error('OneKey no longer gives this page the Tron account. Get the Tron address again.'), { code: 4100 });
+    if (now !== params.account) {
+      remember('tron', now);
+      throw Object.assign(new Error(`OneKey is on another Tron account (${short(now)}), not ${short(params.account)}.`), { code: 4100 });
+    }
+    const signed = await tronSign(root, transaction);
+    screen.log('Tron transaction signed');
+    return signed;
+  }
+
   /** Sessions made before a namespace or method was added get it. */
   async function addCoinmanNamespace(): Promise<void> {
     for (const session of sessions()) {
@@ -352,6 +380,8 @@ export function startRelayWallet({ client, starknet, oneKey = () => null, memory
           result = await connectNetwork(args.network);
         } else if (method === TON_SEND_METHOD) {
           result = await sendTon(args as SendTonParams);
+        } else if (method === TRON_SIGN_METHOD) {
+          result = await signTron(args as SignTronParams);
         } else {
           throw Object.assign(new Error(`${method} is not offered here`), { code: 4200 });
         }

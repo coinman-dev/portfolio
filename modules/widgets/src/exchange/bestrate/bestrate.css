@@ -1304,3 +1304,14 @@
   align-items: center;
   gap: 8px;
 }
+
+/* The signatures of a Tron swap, in order */
+.br-tron__steps {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+
+.br-tron__steps .is-now {
+  color: var(--br-accent);
+  font-weight: 600;
+}

@@ -4,6 +4,7 @@ import { acrossStatusUrl } from '../providers/across';
 import { nearStatus } from '../providers/near';
 import { chainflipStatus } from '../providers/chainflip';
 import { tonTxState } from './ton';
+import { tronTxState } from './tron';
 import { tr } from '../i18n';
 
 export type DeliveryState = 'pending' | 'done' | 'refunded' | 'failed';
@@ -83,6 +84,8 @@ async function checkOnce(ref: StatusRef, hash: string, signal: AbortSignal): Pro
       const cfg = thorlikeConfig(ref.provider);
       return cfg ? thorlikeTxStatus(cfg, hash, signal) : { state: 'pending' };
     }
+    case 'tron':
+      return tronTxState(hash, signal);
     case 'ton':
       return tonTxState(hash, ref, signal);
     case 'chainflip':

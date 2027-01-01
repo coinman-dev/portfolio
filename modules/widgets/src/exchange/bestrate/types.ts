@@ -52,7 +52,7 @@ export interface QuoteRequest {
   privateSwap?: boolean;
 }
 
-export type ProviderId = 'lifi' | 'jumper' | 'socket' | 'relay' | 'kyberswap' | 'cow' | 'debridge' | 'near' | 'maya' | 'thorchain' | 'across' | 'velora' | 'sushi' | 'jupiter' | 'cetus' | 'mayan' | 'layerswap' | 'rhino' | 'avnu' | 'fibrous' | 'ekubo' | 'stonfi' | 'swapcoffee' | 'dedust' | 'tenet' | 'chainflip';
+export type ProviderId = 'lifi' | 'jumper' | 'socket' | 'relay' | 'kyberswap' | 'cow' | 'debridge' | 'near' | 'maya' | 'thorchain' | 'across' | 'velora' | 'sushi' | 'jupiter' | 'cetus' | 'mayan' | 'layerswap' | 'rhino' | 'avnu' | 'fibrous' | 'ekubo' | 'stonfi' | 'swapcoffee' | 'dedust' | 'tenet' | 'chainflip' | 'sunswap';
 
 /** 3 — long-running, heavily used; 2 — established but newer or thinner; 1 — unknown. */
 export type Reliability = 1 | 2 | 3;

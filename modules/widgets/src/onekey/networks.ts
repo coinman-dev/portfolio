@@ -1,4 +1,4 @@
-import type { OneKeyNetwork, TonMessage } from './protocol';
+import type { OneKeyNetwork, SignedTron, SignTronParams, TonMessage } from './protocol';
 
 /**
  * The page's adapters for OneKey's other providers (`window.$onekey.*`): how
@@ -129,6 +129,28 @@ export async function tonSend(root: any, request: { from: string; validUntil: nu
   }
   if (typeof reply?.result !== 'string' || !reply.result) throw new Error('OneKey returned no signed transaction.');
   return reply.result;
+}
+
+const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+/** A Tron address (T…) as the `41…` hex that transactions carry; its checksum is OneKey's business. */
+export function tronHex(address: string): string {
+  let value = 0n;
+  for (const c of address) {
+    const digit = BASE58.indexOf(c);
+    if (digit < 0) return '';
+    value = value * 58n + BigInt(digit);
+  }
+  return value.toString(16).padStart(50, '0').slice(0, -8);
+}
+
+/** Asks OneKey to sign a Tron transaction; nothing is sent from here. */
+export async function tronSign(root: any, transaction: SignTronParams['transaction']): Promise<SignedTron> {
+  const reply = await root.tron.request({ method: 'tron_signTransaction', params: transaction });
+  const signed = typeof reply === 'string' ? JSON.parse(reply) : reply;
+  const signature = Array.isArray(signed?.signature) ? signed.signature[0] : signed?.signature;
+  if (typeof signature !== 'string' || !signature) throw new Error('OneKey returned no signature.');
+  return { signature, txID: signed.txID, rawDataHex: signed.raw_data_hex };
 }
 
 export const NETWORK_ADAPTERS: Record<OneKeyNetwork, NetworkAdapter> = {

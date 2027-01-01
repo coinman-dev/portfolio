@@ -24,12 +24,14 @@ import { stonfiProvider } from './providers/stonfi';
 import { dedustProvider, swapCoffeeProvider } from './providers/tondex';
 import { tenetProvider } from './providers/tenet';
 import { chainflipProvider } from './providers/chainflip';
+import { sunswapProvider } from './providers/sunswap';
 
 export const PROVIDERS: Provider[] = [
   socketProvider,
   relayProvider,
   acrossProvider,
   tenetProvider,
+  sunswapProvider,
   kyberswapProvider,
   veloraProvider,
   sushiProvider,
@@ -64,6 +66,7 @@ export const PROVIDER_FEES: Record<ProviderId, string> = {
   maya: 'none; pool and outbound fees are in the price',
   thorchain: 'none; pool and outbound fees are in the price',
   chainflip: '0.10% of the network + 0.05% of the broker; BTC, SOL, TRX, USDT on Tron and others, by a deposit address',
+  sunswap: 'none (pool fees are in the price); within Tron only — swap here through OneKey',
   across: "none; the relayer's capital fee is about 0.01%",
   tenet: '0.03% and the delivery fee; USDT from Ethereum and Arbitrum to TON, Tron, Celo and each other',
   velora: 'none, same chain only',

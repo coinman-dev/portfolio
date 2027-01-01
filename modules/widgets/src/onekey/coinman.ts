@@ -10,12 +10,15 @@ import {
   STARKNET_MAINNET,
   STARKNET_NAMESPACE,
   TON_SEND_METHOD,
+  TRON_SIGN_METHOD,
   pageLink,
   pairingCode,
   pairingTopic,
   starknetFromAccount,
   type InvokeParams,
   type SendTonParams,
+  type SignTronParams,
+  type SignedTron,
   type TonMessage,
   type SignTypedDataParams,
   type StarknetCall,
@@ -51,6 +54,8 @@ export interface OneKeyStatus {
   networksReady: boolean;
   /** The page can pass TON transactions to OneKey. */
   tonReady: boolean;
+  /** …and a Tron one. */
+  tronReady: boolean;
   /** Per network: use the OneKey address in the app (default) or not. */
   use: Partial<Record<AccountNetwork, boolean>>;
 }
@@ -124,6 +129,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     available: null,
     networksReady: false,
     tonReady: false,
+    tronReady: false,
     use: { ...(saved?.use ?? {}) },
   };
   let networksAsked: Promise<void> | null = null;
@@ -162,6 +168,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
       error: null,
       networksReady,
       tonReady: !!session.namespaces?.coinman?.methods?.includes(TON_SEND_METHOD),
+      tronReady: !!session.namespaces?.coinman?.methods?.includes(TRON_SIGN_METHOD),
     });
     save();
     if (networksReady && status.available === null) void refreshNetworks();
@@ -180,6 +187,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
       available: null,
       networksReady: false,
       tonReady: false,
+      tronReady: false,
       use: {},
     });
   }
@@ -411,6 +419,17 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     return result.boc;
   }
 
+  /** Asks OneKey to sign a Tron transaction from `account`; sending it is up to the caller. */
+  async function signTron(account: string, transaction: SignTronParams['transaction']): Promise<SignedTron> {
+    if (!status.tronReady) {
+      throw new Error('The CoinMan page in OneKey is an older version: reload it in OneKey (or open the link again).');
+    }
+    const params: SignTronParams = { account, transaction };
+    const result = await request<SignedTron>(TRON_SIGN_METHOD, params, COINMAN_CHAIN);
+    if (!result?.signature) throw new Error('OneKey returned no signature.');
+    return result;
+  }
+
   /** Asks the page which networks OneKey offers and the addresses it already gave. */
   function refreshNetworks(): Promise<void> {
     networksAsked ??= (async () => {
@@ -473,6 +492,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
       available: null,
       networksReady: false,
       tonReady: false,
+      tronReady: false,
       use: {},
     });
   }
@@ -493,6 +513,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     request,
     invoke,
     sendTon,
+    signTron,
     refreshNetworks,
     connectNetwork,
     setUse,
