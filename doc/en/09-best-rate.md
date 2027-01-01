@@ -1,13 +1,13 @@
 # Best Rate
 
-**Exchange → Best Rate** asks 25 exchange and bridge services at once and
+**Exchange → Best Rate** asks 26 exchange and bridge services at once and
 shows their offers side by side, best first.
 
 ![Best Rate](../images/en/best-rate.png)
 
 Services: LI.FI, Bungee/Socket, Relay, KyberSwap, CoW Protocol, deBridge,
-NEAR Intents, Maya Protocol, THORChain, Chainflip, Across, SushiSwap, Velora,
-Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
+NEAR Intents, Maya Protocol, THORChain, Chainflip, SunSwap, Across, SushiSwap,
+Velora, Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
 swap.coffee, DeDust and Tenet (USDT0), plus a LlamaSwap link for swaps within
 one EVM network.
 
@@ -82,8 +82,8 @@ The routes are grouped:
 
 - **Swap here** — the route is signed from your wallet in CoinMan, after the
   contract is checked and the transaction simulated. Button **Swap**. Swaps
-  within Starknet (AVNU, Fibrous) and from TON (swap.coffee, DeDust, Relay) are
-  signed in OneKey — see [Wallets → OneKey](08-wallets.md#onekey).
+  within Starknet (AVNU, Fibrous), within Tron (SunSwap) and from TON
+  (swap.coffee, DeDust, Relay) are signed in OneKey — see [Wallets → OneKey](08-wallets.md#onekey).
 - **Send from your own wallet** — for coins without a wallet connection (BTC,
   DASH, ZEC, LTC, DOGE, BCH, XRP, ADA, APT, XLM, ATOM) and for NEAR Intents and
   Chainflip: you send them to the address shown, with the memo when there is
@@ -107,6 +107,13 @@ A swap from TON is also run for trial from your account before you sign. If the
 service's best route would not go through, CoinMan builds one through the pair's
 own pools and says so. A few tenths of a GRAM go along for gas; most of it comes
 back.
+
+A swap within Tron (SunSwap) takes one signature when you sell TRX. When you sell
+a token it takes three, one after another: two permissions for exactly the
+amount, then the swap itself, quoted and dry-run again right before its
+signature. If the price has become worse meanwhile, CoinMan asks you again. Keep
+some TRX for the network fee: about 1.5 TRX for TRX, up to about 17 TRX for a
+token on an account without energy. The coins come to the signing account only.
 
 Maya Protocol and THORChain swaps from ETH, Arbitrum, Base, Avalanche and BSC
 are also signed here; they are refused while the source or the payout network

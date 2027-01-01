@@ -49,8 +49,8 @@ Aptos, Cardano, Cosmos Hub, Stellar и Algorand.
    сети; нажмите на сеть, чтобы использовать её адрес или перестать.
 
 После этого Best Rate сам подставляет эти адреса. Обмены внутри Starknet
-(AVNU, Fibrous) и обмены из TON (swap.coffee, DeDust, Relay) подписываются в
-OneKey; для остальных сетей CoinMan использует только адрес. Если обмен из TON
+(AVNU, Fibrous) и обмены внутри Tron (SunSwap) и из TON (swap.coffee, DeDust, Relay) подписываются в
+OneKey; для остальных сетей CoinMan использует только адрес. Если обмен из TON или Tron
 просит обновить вкладку CoinMan, один раз обновите страницу в браузере OneKey. Пока подписываете, держите страницу в OneKey
 открытой. **DISCONNECT** завершает подключение с обеих сторон.
 

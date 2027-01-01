@@ -1,14 +1,14 @@
 # Best Rate
 
-**Exchange → Best Rate** («Лучший курс») одновременно спрашивает 25 сервисов
+**Exchange → Best Rate** («Лучший курс») одновременно спрашивает 26 сервисов
 обмена и переводов между сетями и показывает их предложения рядом, лучшие
 сверху.
 
 ![Best Rate](../images/ru/best-rate.png)
 
 Сервисы: LI.FI, Bungee/Socket, Relay, KyberSwap, CoW Protocol, deBridge,
-NEAR Intents, Maya Protocol, THORChain, Chainflip, Across, SushiSwap, Velora,
-Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
+NEAR Intents, Maya Protocol, THORChain, Chainflip, SunSwap, Across, SushiSwap,
+Velora, Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
 swap.coffee, DeDust и Tenet (USDT0), а также ссылка на LlamaSwap для обменов
 внутри одной EVM-сети.
 
@@ -82,8 +82,8 @@ Dogecoin, Bitcoin Cash и XRP. Чтобы сохранить адрес, вве�
 
 - **Обмен здесь** — маршрут подписывается из вашего кошелька в CoinMan после
   проверки контракта и симуляции транзакции. Кнопка **Обменять**. Обмены
-  внутри Starknet (AVNU, Fibrous) и из TON (swap.coffee, DeDust, Relay)
-  подписываются в OneKey — см. [Кошельки → OneKey](08-wallets.md#onekey).
+  внутри Starknet (AVNU, Fibrous), внутри Tron (SunSwap) и из TON (swap.coffee,
+  DeDust, Relay) подписываются в OneKey — см. [Кошельки → OneKey](08-wallets.md#onekey).
 - **Отправка из своего кошелька** — для монет без подключения кошелька (BTC,
   DASH, ZEC, LTC, DOGE, BCH, XRP, ADA, APT, XLM, ATOM), а также для NEAR Intents
   и Chainflip: вы отправляете их на показанный адрес, с memo, если он указан. Кнопка **Депозит** — см. ниже.
@@ -106,6 +106,13 @@ Dogecoin, Bitcoin Cash и XRP. Чтобы сохранить адрес, вве�
 маршрут сервиса не прошёл бы, CoinMan строит другой, через пулы самой пары, и
 сообщает об этом. На газ прикладывается несколько десятых GRAM, большая часть
 возвращается.
+
+Обмен внутри Tron (SunSwap) — это одна подпись, если вы отдаёте TRX. Если отдаёте
+токен, подписей три, одна за другой: два разрешения ровно на сумму, затем сам
+обмен, для которого цена и симуляция берутся заново прямо перед подписью. Если
+цена за это время стала хуже, CoinMan спросит ещё раз. Оставьте TRX на комиссию
+сети: около 1,5 TRX при продаже TRX и до 17 TRX при продаже токена со счёта без
+энергии. Монеты приходят только на счёт, который подписал.
 
 Обмены через Maya Protocol и THORChain из ETH, Arbitrum, Base, Avalanche и
 BSC тоже подписываются здесь; пока сеть отправки или выплаты остановлена,
