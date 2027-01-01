@@ -87,7 +87,7 @@ const cases = {
     const s = r.cards.find((x) => x.includes('· STON.fi via')) || '';
     check('TON → USDC (Ethereum): STON.fi quotes', !!s, s.slice(0, 260) || row(r, 'STON.fi'));
     check('its 0.1% fee is shown', /Service fee 0\.10?%/.test(s.replace(/ \| /g, ' ')), s.slice(-160));
-    check('TON → USDC: Relay quotes or says why not', r.cards.some((x) => x.includes('· Relay via')) || /Relay limits quotes without an API key/.test(row(r, 'Relay')) || /Relay via/.test(row(r, 'Relay')), row(r, 'Relay').slice(0, 160));
+    check('TON → USDC: Relay quotes or says why not', r.cards.some((x) => x.includes('· Relay via')) || /Relay limits quotes by the built-in key|switched this network off/.test(row(r, 'Relay')) || /Relay via/.test(row(r, 'Relay')), row(r, 'Relay').slice(0, 160));
   },
   async into() {
     const { c } = await open({ from: coin(8453, '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'), to: coin(TON, 'ton'), amount: '500' });
@@ -109,7 +109,7 @@ const cases = {
     const stub = `(function(){var real=window.fetch.bind(window);window.__keys=[];window.fetch=function(i,o){var u=typeof i==='string'?i:i.url;if(u.indexOf('api.relay.link/quote')<0)return real(i,o);var k=(o.headers||{})['x-api-key']||null;window.__keys.push(k);var b=k==='good'?{details:{currencyOut:{amount:'349000000',amountUsd:'349'},currencyIn:{amountUsd:'350'}},fees:{}}:k?{message:'Invalid API key'}:{message:'limit',errorCode:'RATE_LIMITED'};return Promise.resolve(new Response(JSON.stringify(b),{status:k==='good'?200:k?401:429,headers:{'content-type':'application/json'}}));};return true;})()`;
     const base = { from: coin(TON, 'ton'), to: coin(1, E_USDC), amount: '500', disabled: ['near', 'stonfi', 'layerswap', 'rhino'] };
     const [none, bad, good] = await Promise.all([{}, { relayApiKey: 'bad' }, { relayApiKey: 'good' }].map(async (k) => { const o = await open({ ...base, ...k }, stub); return { ...o, r: await read(o.c) }; }));
-    check('Relay without a key, throttled: says to wait or add a key', /Relay limits quotes without an API key/.test(row(none.r, 'Relay')), row(none.r, 'Relay'));
+    check('Relay with the built-in key, throttled: says to wait or add a key', /Relay limits quotes by the built-in key/.test(row(none.r, 'Relay')), row(none.r, 'Relay'));
     check('Relay with a wrong key: says the key was not accepted', /did not accept the API key/.test(row(bad.r, 'Relay')), row(bad.r, 'Relay'));
     check('Relay with a key: sent, and the quote shown', (await good.c('window.__keys[0]')) === 'good' && good.r.cards.some((x) => x.includes('· Relay via')), row(good.r, 'Relay').slice(0, 100));
     await none.c(`document.querySelector('.br-icon-btn, [aria-label="Settings"]').click(); true`);

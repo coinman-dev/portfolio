@@ -21,6 +21,7 @@ Tauri, OneKey or Dash Core, and drive Best Rate and the wallet windows.
     ./node_modules/.bin/electron nearcom-e2e.js  # near.com link
     ./node_modules/.bin/electron private-e2e.js  # private swap
     ./node_modules/.bin/electron newnets-e2e.js  # Cardano, Aptos, Stellar, Cosmos: live quotes, deposit addresses
+    ./node_modules/.bin/electron relay-e2e.js    # Relay's quote/v3 (own and built-in key) and the old one
     ./node_modules/.bin/electron chainflip-e2e.js # Chainflip deposits (CF_LIVE=1 also opens a real address)
     ./node_modules/.bin/electron modal-e2e.js    # every window fits at every size
 

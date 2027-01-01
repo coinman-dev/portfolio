@@ -52,7 +52,7 @@ const STUB = `(function(){ var log=console.error.bind(console); console.error=fu
   window.fetch=async function(i,o){ var u=typeof i==='string'?i:i.url;
     if(u.indexOf('/v3/traces?msg_hash=')>=0){ window.__asked.push(decodeURIComponent(/msg_hash=([^&]+)/.exec(u)[1])); return json({traces:[Object.assign({},window.__sim,{is_incomplete:false,trace_info:{trace_state:'complete'}})]}); }
     if(u.indexOf('api.relay.link/intents/status')>=0) return json({status:'success'});
-    if(u.indexOf('api.relay.link/quote')>=0){ var q=JSON.parse(o.body); if(q.originChainId===224235520){ var g=(await (await real('https://coins.llama.fi/prices/current/coingecko:the-open-network')).json()).coins['coingecko:the-open-network'].price; var usd=Number(q.amount)/1e9*g*0.997; return json({details:{recipient:q.recipient,currencyIn:{amountUsd:String(usd)},currencyOut:{amount:String(Math.round(usd*1e6)),minimumAmount:String(Math.round(usd*0.995e6)),amountUsd:String(usd)}},fees:{},steps:[{id:'deposit',kind:'transaction',requestId:'0x'+'ab'.repeat(32),items:[{data:{messages:[{to:window.__relayTo,value:q.amount,body:'te6cckEBAQEASAAAjAAAAAAweDc0MTBhOTY3NTEwMDc3OGNkOTYzMzFjOWRkYTBjNDM0OTliZDVlNDU4MzhjZWI5NzQ4ZTQ3ZDliN2JiNTQwNTBZpYpt'}]}}]}]}); } }
+    if(u.indexOf('api.relay.link/quote')>=0){ var q=JSON.parse(o.body); if(q.originChainId===224235520){ var g=(await (await real('https://coins.llama.fi/prices/current/coingecko:the-open-network')).json()).coins['coingecko:the-open-network'].price; var usd=Number(q.amount)/1e9*g*0.997; return json({details:{recipient:q.recipient,currencyIn:{amountUsd:String(usd)},currencyOut:{amount:String(Math.round(usd*1e6)),minimumAmount:String(Math.round(usd*0.995e6)),amountUsd:String(usd)}},requestId:'0x'+'ab'.repeat(32),fees:{},steps:[{id:'deposit',kind:'transaction',status:'incomplete',data:{messages:[{to:window.__relayTo,value:q.amount,body:'te6cckEBAQEASAAAjAAAAAAweDc0MTBhOTY3NTEwMDc3OGNkOTYzMzFjOWRkYTBjNDM0OTliZDVlNDU4MzhjZWI5NzQ4ZTQ3ZDliN2JiNTQwNTBZpYpt'}]}}]}); } }
     var r=await real(i,o);
     if(u.indexOf('emulateTonConnect')>=0&&r.ok){ window.__sim=await r.clone().json(); if(window.__failFirst){ window.__failFirst=false; var f=await r.json(); (f.actions||[]).forEach(function(a){ if(a.type==='jetton_swap') a.success=false; }); return json(f); } }
     if(u.indexOf('swap.coffee/v1/route')>=0&&JSON.parse(o.body).max_length===2) window.__direct=(window.__direct||0)+1;
@@ -152,7 +152,7 @@ app.whenReady().then(async () => {
     await button('Cancel');
     await p(`window.__mock.ton='${found.coins}'; true`);
     // 6. GRAM → USDC on Ethereum by Relay.
-    await mount([TON, 'ton'], [1, E_USDC], '10');
+    await mount([TON, 'ton'], [1, E_USDC], '10', `,relayApiKey:'e2e'`);
     await until(() => c(`!!document.querySelector('.br-receiver-toggle input')`));
     await c(`document.querySelector('.br-receiver-toggle input').click(); true`);
     await until(() => c(`(function(){var i=document.querySelector('.br-side .br-address input'); if(!i) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,'${RECEIVER}'); i.dispatchEvent(new Event('input',{bubbles:true})); return true;})()`));
