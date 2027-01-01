@@ -86,6 +86,13 @@ export const RU: Record<string, string> = {
   'Too good to be true': 'Слишком хорошо, чтобы быть правдой',
   'Loses {pct}%': 'Потери {pct}%',
   'Thin liquidity': 'Мало ликвидности',
+  'The {step} transaction was cancelled or replaced in the wallet.': 'Транзакция ({step}) отменена или заменена в кошельке.',
+  'Sent, but the network does not show the transaction yet. Do not send it again: look at it in the explorer; the history goes on following it.':
+    'Отправлено, но сеть пока не показывает транзакцию. Не отправляйте ещё раз: посмотрите её в обозревателе, а история продолжит за ней следить.',
+  'The approval is in. It took a while, so the quote was renewed: check the amounts and confirm the swap.':
+    'Разрешение выдано. Это заняло время, поэтому котировка обновлена: проверьте суммы и подтвердите обмен.',
+  'the price of {symbol} is unknown now, so the fee cannot be checked — try again in a minute':
+    'цена {symbol} сейчас неизвестна, поэтому комиссию не проверить — попробуйте через минуту',
   'in vaults: {amount}': 'в хранилищах: {amount}',
   '{symbol} pool: {amount}, this swap is {pct}% of it': 'пул {symbol}: {amount}, ваш обмен — {pct}% от него',
   via: 'через',
@@ -289,6 +296,11 @@ export const RU: Record<string, string> = {
   'Quote expired': 'Котировка устарела',
   'Send within {time}': 'Отправьте в течение {time}',
   'then about {time} to arrive{parts}; fee rate at least {rate} {units}': 'затем около {time} до поступления{parts}; ставка комиссии не ниже {rate} {units}',
+  'then about {time} to arrive{parts}; network fee at least {rate} {units} in all': 'затем около {time} до поступления{parts}; комиссия сети не ниже {rate} {units} за всю транзакцию',
+  'nothing was paid out: the deposit did not cover the network fees': 'ничего не выплачено: депозит не покрыл комиссии сети',
+  'the amount is below the minimum of {min} {symbol}': 'сумма меньше минимальной: {min} {symbol}',
+  'Electrum reads the amount in the unit it shows, mBTC at first: set Preferences → Base unit → BTC before pasting, and check the amount.':
+    'Electrum читает сумму в той единице, которую показывает, а по умолчанию это mBTC: перед вставкой выберите Настройки → Базовая единица → BTC и проверьте сумму.',
   'The memo must be in the transaction.': 'Memo должно быть в транзакции.',
   'Send from your own wallet, not from an exchange.': 'Отправляйте со своего кошелька, а не с биржи.',
   'Refunds — when the price moves past your {pct}% slippage or the memo is wrong — go to the address of the transaction’s first input, one of your wallet’s addresses. That input must be an ordinary single-signature address: a bare multisig one is not credited.':

@@ -7,7 +7,7 @@ import { amountUSD, humanAmount } from './providers/common';
 import { ThorLikeDeposit, thorlikeConfig, thorlikeDeposit } from './providers/thorlike';
 import { formatAmount, formatDuration, formatExchangeRates, formatUSD } from './format';
 import { subSwaps, tr, useT } from './i18n';
-import { recordDeposit, saveRecord } from './history';
+import { recordDeposit, updateRecord } from './history';
 import { Delivery, watchDelivery } from './execute/status';
 import { DashCoreSend } from './DashCoreSend';
 
@@ -16,13 +16,16 @@ const LARGE_USD = 50_000;
 /**
  * Electrum wallets whose "Pay to" field takes one output per line, a script
  * written as "OP_RETURN <hex>" among them (paytoedit.parse_script). Works
- * with their hardware-wallet support too.
+ * with their hardware-wallet support too. Electrum itself wants "script(…)"
+ * around it since 4.5, and reads amounts in the unit it shows (mBTC at first).
  */
 const ELECTRUM_WALLETS: Record<string, string> = { dash: 'Dash Electrum', btc: 'Electrum', ltc: 'Electrum-LTC' };
 
 /** The "Pay to" text: the vault with the amount, then the memo as a 0-value OP_RETURN output. */
-const electrumPayTo = (deposit: ThorLikeDeposit, amount: string) =>
-  `${deposit.vault}, ${amount}\nOP_RETURN ${deposit.memoHex}, 0`;
+const electrumPayTo = (deposit: ThorLikeDeposit, amount: string, chainKey: string) => {
+  const script = `OP_RETURN ${deposit.memoHex}`;
+  return `${deposit.vault}, ${amount}\n${chainKey === 'btc' ? `script(${script})` : script}, 0`;
+};
 
 /** Chains whose Core wallet console can build the OP_RETURN transaction, and its signing command. */
 const CORE_WALLETS: Record<string, { name: string; sign: string }> = {
@@ -118,7 +121,7 @@ export const DepositPanel: React.FC<DepositPanelProps> = (props) => {
     setFollowing(true);
     diag('info', 'BESTRATE', `${cfg.name} deposit sent by hand: ${hash}`);
     void watchDelivery(statusRef, hash, setDelivery, watch.current.signal).then((result) => {
-      if (result.state !== 'pending') void saveRecord({ ...record, status: result.state, detail: result.detail });
+      if (result.state !== 'pending') void updateRecord(record, { status: result.state, detail: result.detail });
     });
   };
 
@@ -172,7 +175,7 @@ export const DepositPanel: React.FC<DepositPanelProps> = (props) => {
   const cosmos = req.fromChain.type === 'COSMOS';
 
   return (
-    <div className="br-modal" role="dialog" aria-label={t('Deposit to {provider}', { provider })} onMouseDown={onClose}>
+    <div className="br-modal" role="dialog" aria-label={t('Deposit to {provider}', { provider })} onMouseDown={() => (!deposit || following) && onClose()}>
       <div className="br-modal__panel br-exec br-deposit" onMouseDown={(e) => e.stopPropagation()}>
         <div className="br-modal__head">
           <h3>
@@ -247,13 +250,17 @@ export const DepositPanel: React.FC<DepositPanelProps> = (props) => {
                   {expired ? t('Quote expired') : t('Send within {time}', { time: formatDuration(secondsLeft) })}
                 </strong>
                 <span className="br-muted">
-                  {t('then about {time} to arrive{parts}; fee rate at least {rate} {units}', {
-                    time: formatDuration(deposit.durationSec),
-                    parts:
-                      deposit.streamingParts > 1 ? ` (${subSwaps(deposit.streamingParts)})` : '',
-                    rate: deposit.gasRate,
-                    units: deposit.gasRateUnits,
-                  })}
+                  {t(
+                    deposit.flatFee
+                      ? 'then about {time} to arrive{parts}; network fee at least {rate} {units} in all'
+                      : 'then about {time} to arrive{parts}; fee rate at least {rate} {units}',
+                    {
+                      time: formatDuration(deposit.durationSec),
+                      parts: deposit.streamingParts > 1 ? ` (${subSwaps(deposit.streamingParts)})` : '',
+                      rate: deposit.gasRate,
+                      units: deposit.gasRateUnits,
+                    }
+                  )}
                 </span>
               </div>
             </div>
@@ -309,11 +316,18 @@ export const DepositPanel: React.FC<DepositPanelProps> = (props) => {
                 <ol>
                   <li>
                     <code className="br-mono" style={{ whiteSpace: 'pre-wrap' }}>
-                      {electrumPayTo(deposit, amount)}
+                      {electrumPayTo(deposit, amount, req.fromChain.key)}
                     </code>{' '}
-                    <Copy value={electrumPayTo(deposit, amount)} />
+                    <Copy value={electrumPayTo(deposit, amount, req.fromChain.key)} />
                   </li>
                 </ol>
+                {req.fromChain.key === 'btc' && (
+                  <p className="br-warn">
+                    {t(
+                      'Electrum reads the amount in the unit it shows, mBTC at first: set Preferences → Base unit → BTC before pasting, and check the amount.'
+                    )}
+                  </p>
+                )}
                 <p className="br-muted">
                   {t(
                     'Two lines, one output each: the vault with the amount, and the memo as an OP_RETURN output of 0. To choose which address pays (and so gets any refund), pick its coins on the Coins tab first (Spend). Before signing, check the preview shows both outputs.'

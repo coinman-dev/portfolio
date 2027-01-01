@@ -1,5 +1,5 @@
 import { BrChain, NoRoute, Provider, QuoteRequest } from '../types';
-import { getJson, isNativeToken, receiverOf, sameAddress, senderOf, standInOf } from './common';
+import { getJson, humanAmount, isNativeToken, receiverOf, sameAddress, senderOf, standInOf } from './common';
 import { tr } from '../i18n';
 import {
   APTOS_CHAIN_ID, BCH_CHAIN_ID, CARDANO_CHAIN_ID, DASH_CHAIN_ID, DOGE_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID,
@@ -138,10 +138,18 @@ async function checkStellarReceiver(req: QuoteRequest, address: string, signal: 
 }
 
 let tokens: Promise<any[]> | null = null;
+const TOKENS_TIMEOUT_MS = 12_000;
 
 function oneClickTokens(): Promise<any[]> {
-  tokens ??= fetch(`${ONE_CLICK}/tokens`)
-    .then((res) => res.json())
+  tokens ??= fetch(`${ONE_CLICK}/tokens`, { signal: AbortSignal.timeout(TOKENS_TIMEOUT_MS) })
+    .then(async (res) => {
+      const list = res.ok ? await res.json() : null;
+      // Kept until the app closes: an error page must not be.
+      if (!Array.isArray(list)) throw new Error(`NEAR Intents tokens: ${res.status}`);
+      // Some are listed twice, the one to be switched off first.
+      const old = (t: any) => /deprecated/i.test(String(t.symbol));
+      return [...list.filter((t) => !old(t)), ...list.filter(old)];
+    })
     .catch((err) => {
       tokens = null;
       throw err;
@@ -182,6 +190,14 @@ export function nearFeePct(req: QuoteRequest): number {
  */
 export const NEAR_CONFIDENTIALITY = 'advanced';
 
+/**
+ * How long a deposit address stays open, and how long before that the coins
+ * should be sent: a deposit confirmed after it closes may be lost. Bitcoin and
+ * its kin can take hours over a block at a low fee (1Click advises an hour or more).
+ */
+const SEND_WITHIN_MS = 30 * 60_000;
+const openFor = (chain: BrChain) => (chain.type === 'UTXO' ? 6 * 60 * 60_000 : 60 * 60_000);
+
 interface OneClickOptions {
   /** false: a real quote with a deposit address that is good until its deadline. */
   dry: boolean;
@@ -216,13 +232,23 @@ async function oneClickQuote(req: QuoteRequest, opts: OneClickOptions, signal: A
       refundType: 'ORIGIN_CHAIN',
       recipient: written(req.toChain, opts.recipient),
       recipientType: 'DESTINATION_CHAIN',
-      deadline: new Date(Date.now() + 30 * 60_000).toISOString(),
+      deadline: new Date(Date.now() + openFor(req.fromChain)).toISOString(),
       ...(req.privateSwap ? { confidentiality: NEAR_CONFIDENTIALITY } : {}),
     }),
   }).catch((err) => {
     // 1Click answers a wrong key with "Invalid token" (it means the key, not a coin).
     if (req.nearApiKey && /invalid token|unauthori[sz]ed|authentication/i.test(String(err?.message))) {
       throw new NoRoute('NEAR Intents did not accept the API key: check it in Best Rate settings (gear)');
+    }
+    // It names the least amount in base units: 8300 for 0.000083 BTC.
+    const least = /try at least (\d+)/i.exec(String(err?.message));
+    if (least) {
+      throw new NoRoute(
+        tr('the amount is below the minimum of {min} {symbol}', {
+          min: humanAmount(BigInt(least[1]), req.fromToken.decimals),
+          symbol: req.fromToken.symbol,
+        })
+      );
     }
     throw err;
   });
@@ -278,8 +304,10 @@ export interface NearDeposit {
   amountIn: bigint;
   amountOut: bigint;
   minAmountOut: bigint;
-  /** ms since epoch: after it the address stops taking deposits. */
+  /** ms since epoch: send before this… */
   deadline: number;
+  /** …so that it is confirmed before this, when the address stops taking deposits. */
+  closes: number;
   timeEstimate?: number;
   correlationId?: string;
 }
@@ -294,13 +322,16 @@ export async function nearDeposit(req: QuoteRequest, refundTo: string, signal: A
   const { body, quote } = await oneClickQuote(req, { dry: false, refundTo, recipient: req.toAddress }, signal);
   if (!quote.depositAddress) throw new NoRoute(body.message ?? 'no deposit address in the answer');
   if (req.fromChain.type === 'STELLAR' && !quote.depositMemo) throw new NoRoute('no memo in the answer: a Stellar deposit without it would be lost');
+  const closes = Date.parse(quote.deadline ?? '') || Date.now() + openFor(req.fromChain);
   return {
     address: quote.depositAddress,
     memo: quote.depositMemo || undefined,
     amountIn: BigInt(quote.amountIn ?? req.amount),
     amountOut: BigInt(quote.amountOut),
     minAmountOut: BigInt(quote.minAmountOut ?? quote.amountOut),
-    deadline: Date.parse(quote.deadline ?? '') || Date.now() + 30 * 60_000,
+    // At least half of the time is left for the confirmation, also when 1Click gives less than asked.
+    deadline: Date.now() + Math.min(SEND_WITHIN_MS, (closes - Date.now()) / 2),
+    closes,
     timeEstimate: quote.timeEstimate,
     correlationId: body.correlationId,
   };

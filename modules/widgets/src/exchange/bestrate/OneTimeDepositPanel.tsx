@@ -8,7 +8,7 @@ import { chainflipDeposit, chainflipScanUrl } from './providers/chainflip';
 import { openExternal } from '../../earn/openExternal';
 import { formatAmount, formatDuration, formatUSD, isAddressFor, addressName } from './format';
 import { intlLocale, useT } from './i18n';
-import { recordDeposit, saveRecord } from './history';
+import { recordDeposit, updateRecord } from './history';
 import { Delivery, watchDelivery } from './execute/status';
 import { StatusRef } from './execute/plan';
 
@@ -42,7 +42,7 @@ interface OneTimeDeposit {
   timeEstimate?: number;
   /** Chainflip's id of the address. */
   channel?: string;
-  /** When Chainflip closes the address. */
+  /** When the address closes: what is confirmed later is lost. */
   closes?: number;
 }
 
@@ -161,7 +161,7 @@ export const OneTimeDepositPanel: React.FC<Props> = (props) => {
     });
     setFollowing(true);
     void watchDelivery(statusRef, hash, setDelivery, watch.current.signal).then((result) => {
-      if (result.state !== 'pending') void saveRecord({ ...record, status: result.state, detail: result.detail });
+      if (result.state !== 'pending') void updateRecord(record, { status: result.state, detail: result.detail });
     });
   };
 
@@ -170,9 +170,11 @@ export const OneTimeDepositPanel: React.FC<Props> = (props) => {
   // Once the user says it is sent, the countdown no longer matters.
   const expired = !!deposit && !following && secondsLeft === 0;
   const name = addressName(req.fromChain);
+  // An address the coins may be on their way to is not closed by a stray click.
+  const keep = !!deposit && !following;
 
   return (
-    <div className="br-modal" role="dialog" aria-label={route.providerName} onMouseDown={onClose}>
+    <div className="br-modal" role="dialog" aria-label={route.providerName} onMouseDown={() => !keep && onClose()}>
       <div className="br-modal__panel br-exec br-deposit" onMouseDown={(e) => e.stopPropagation()}>
         <div className="br-modal__head">
           <h3>
@@ -328,7 +330,7 @@ export const OneTimeDepositPanel: React.FC<Props> = (props) => {
           </div>
         )}
 
-        {deposit && !deposit.channel && !expired && (
+        {deposit && !deposit.channel && (
           <label className="br-address">
             <span className="br-side__label">{t('After sending: your transaction ID (optional)')}</span>
             <input
@@ -361,8 +363,9 @@ export const OneTimeDepositPanel: React.FC<Props> = (props) => {
               {t('Get the deposit address')}
             </button>
           )}
-          {deposit && !following && !expired && (
-            <button type="button" className="br-btn br-btn--primary" onClick={follow}>
+          {/* Stays after the timer: coins sent in time are still to be followed. */}
+          {deposit && !following && (
+            <button type="button" className={`br-btn ${expired ? 'br-btn--ghost' : 'br-btn--primary'}`} onClick={follow}>
               {t('I sent it — follow the swap')}
             </button>
           )}

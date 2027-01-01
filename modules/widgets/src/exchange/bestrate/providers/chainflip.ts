@@ -209,10 +209,10 @@ export const chainflipProvider: Provider = {
   async quote(req, signal) {
     const quotes = await chainflipQuotes(req, signal);
     const feeUSD = (fee: CfQuote['fees'][number]): number => {
-      if (fee.asset === 'USDC' || fee.asset === 'USDT') return toUnits(fee.amount, 6);
+      // In the coins themselves (USDT of BNB Chain has 18 decimals); the others in USDC.
       if (fee.type === 'INGRESS') return amountUSD(fee.amount, req.fromToken);
       if (fee.type === 'EGRESS') return amountUSD(fee.amount, req.toToken);
-      return 0;
+      return fee.asset === 'USDC' || fee.asset === 'USDT' ? toUnits(fee.amount, 6) : 0;
     };
     return quotes.map((q) => ({
       id: `chainflip:${q.dca ? 'parts' : 'whole'}`,

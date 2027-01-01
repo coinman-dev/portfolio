@@ -91,6 +91,8 @@ const UTXO_MEMO_LIMIT = 80;
 const MEMO_LIMIT = 250;
 /** A typical one-input, three-output (vault, memo, change) UTXO transaction. */
 const UTXO_TX_BYTES = 250;
+/** Zcash's "rate" is the whole fee of a transaction (ZIP-317), though the nodes call it satsperbyte too. */
+const isFlatFee = (chain: BrChain) => chain.key === 'zec';
 
 const codeOf = (cfg: ThorLikeConfig, chain: BrChain) =>
   Object.entries(cfg.chainIds).find(([, id]) => id === chain.id)?.[0];
@@ -272,7 +274,7 @@ function toRoute(cfg: ThorLikeConfig, req: QuoteRequest, q: any, streaming: bool
     ? null
     : req.fromChain.type !== 'UTXO'
       ? (rate / 1e6) * req.fromNativePriceUSD
-      : toUnits(BigInt(rate * UTXO_TX_BYTES), 8) * req.fromNativePriceUSD;
+      : toUnits(BigInt(Math.round(isFlatFee(req.fromChain) ? rate : rate * UTXO_TX_BYTES)), 8) * req.fromNativePriceUSD;
   const parts = Number(q.max_streaming_quantity ?? 0);
   const minutes = Math.max(1, Math.round(Number(q.total_swap_seconds ?? 0) / 60));
   return {
@@ -469,9 +471,10 @@ export interface ThorLikeDeposit {
   minOut: bigint;
   /** Unix seconds; do not send after it. */
   expiry: number;
-  /** Fee rate the vault expects, e.g. 12 satsperbyte. */
+  /** Fee rate the vault expects, e.g. 12 satsperbyte; the whole fee in coins with `flatFee` (Zcash). */
   gasRate: number;
   gasRateUnits: string;
+  flatFee?: boolean;
   durationSec: number;
   streamingParts: number;
   /** Set when the pools or vaults are thin for this size. */
@@ -497,8 +500,9 @@ export async function thorlikeDeposit(
     expectedOut,
     minOut,
     expiry: Number(q.expiry) || 0,
-    gasRate: Number(q.recommended_gas_rate ?? vault.gas_rate) || 0,
-    gasRateUnits: String(q.gas_rate_units ?? vault.gas_rate_units ?? ''),
+    gasRate: (Number(q.recommended_gas_rate ?? vault.gas_rate) || 0) / (isFlatFee(req.fromChain) ? 1e8 : 1),
+    gasRateUnits: isFlatFee(req.fromChain) ? req.fromChain.nativeSymbol : String(q.gas_rate_units ?? vault.gas_rate_units ?? ''),
+    flatFee: isFlatFee(req.fromChain),
     durationSec: Number(q.total_swap_seconds) || 0,
     streamingParts: Number(q.max_streaming_quantity) || 1,
     capacityWarning: streaming ? await capacityWarning(cfg, req, q, signal).catch(() => undefined) : undefined,
@@ -546,6 +550,10 @@ export async function thorlikeEvmSend(
   return { router: known as `0x${string}`, vault: vaultAddress as `0x${string}`, memo, expiry, expectedOut, minOut };
 }
 
+/** Looks in a row at a deposit with no payout planned (six seconds apart) before it is given up. */
+const KEPT_LOOKS = 20;
+const keptSeen = new Map<string, number>();
+
 /** Where a deposit stands, from the network's own tx status. */
 export async function thorlikeTxStatus(
   cfg: ThorLikeConfig,
@@ -566,6 +574,12 @@ export async function thorlikeTxStatus(
     if (!paid) return { state: 'refunded' };
     return { state: 'done', detail: refunds ? tr('part was refunded') : undefined };
   }
+  // Too small to pay for its own refund: the network keeps it and plans nothing. Between
+  // two stages it looks the same for a moment, so it must stay like this for a while.
+  const kept = stages.inbound_finalised?.completed === true && stages.swap_status?.pending === false && !planned.length && !outs.length;
+  const seen = kept ? (keptSeen.get(id) ?? 0) + 1 : 0;
+  keptSeen.set(id, seen);
+  if (seen >= KEPT_LOOKS) return { state: 'failed', detail: tr('nothing was paid out: the deposit did not cover the network fees') };
   if (!stages.inbound_observed?.completed) return { state: 'pending', detail: tr('waiting for the network to see the deposit') };
   if (stages.swap_status?.pending) return { state: 'pending', detail: tr('swapping') };
   return { state: 'pending', detail: tr('sending the payout') };

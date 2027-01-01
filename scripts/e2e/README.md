@@ -23,6 +23,9 @@ Tauri, OneKey or Dash Core, and drive Best Rate and the wallet windows.
     ./node_modules/.bin/electron newnets-e2e.js  # Cardano, Aptos, Stellar, Cosmos: live quotes, deposit addresses
     ./node_modules/.bin/electron relay-e2e.js    # Relay's quote/v3 (own and built-in key) and the old one
     ./node_modules/.bin/electron chainflip-e2e.js # Chainflip deposits (CF_LIVE=1 also opens a real address)
+    ./node_modules/.bin/electron core-e2e.js     # ranking, prices, receivers, searches that end
+    ./node_modules/.bin/electron evmsend-e2e.js  # EVM swaps after signing: silent nodes, cancel, speed-up, revert
+    ./node_modules/.bin/electron deposit-e2e.js  # deposits by hand: deadlines, fees, Electrum, history
     ./node_modules/.bin/electron modal-e2e.js    # every window fits at every size
 
 Each test has a port of its own, so two or three can run at once.
