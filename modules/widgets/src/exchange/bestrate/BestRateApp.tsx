@@ -962,9 +962,10 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
             )}
             {receiverWallet && (
               <span className="br-muted br-receiver-line">
-                {receiverWallet.label}{' '}
-                <span className="br-mono" title={receiverWallet.address}>
-                  {shortAddress(receiverWallet.address)}
+                <span className="br-receiver-line__label">{receiverWallet.label}:</span>
+                <span className="br-receiver-line__addr br-mono" title={receiverWallet.address}>
+                  <span className="br-wallet__addr-head">{receiverWallet.address.slice(0, -8)}</span>
+                  <span className="br-wallet__addr-tail">{receiverWallet.address.slice(-8)}</span>
                 </span>
               </span>
             )}

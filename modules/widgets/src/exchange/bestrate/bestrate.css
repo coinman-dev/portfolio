@@ -1240,8 +1240,23 @@
 
 /* Where the received coins go, when it is not the address on the wallet button. */
 .br-receiver-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   margin-top: 4px;
   font-size: 13px;
+}
+
+.br-receiver-line__label {
+  flex: none;
+}
+
+/* The address takes the rest of the line; only what does not fit is cut, in its middle. */
+.br-receiver-line__addr {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 /* A swap in two steps, and what is still to do */

@@ -92,6 +92,9 @@ app.whenReady().then(async () => {
     check('no address fields while OneKey addresses are used', (await c(`document.querySelectorAll('.br-address').length`)) === 0);
     const recv = (await until(() => c(`(document.querySelector('.br-receiver-line')||{}).innerText || ''`), 30000)) || '';
     check('receive side names the OneKey Starknet address', /to your OneKey Starknet address/.test(recv) && recv.includes(TEST_STARKNET.slice(0, 6)), recv);
+    const line = await c(`(function(){ var l=document.querySelector('.br-receiver-line'), a=l.querySelector('.br-receiver-line__addr'), h=a.firstElementChild, r=l.getBoundingClientRect(), t=a.lastElementChild.getBoundingClientRect(); return { label: l.firstElementChild.innerText, oneLine: r.height < 30, cut: h.scrollWidth > h.clientWidth, gap: Math.round(r.right - t.right), over: l.scrollWidth > l.clientWidth, full: a.textContent }; })()`);
+    check('receive address fills the line after the label', line.label.endsWith(':') && line.oneLine && !line.over && line.full === TEST_STARKNET && line.gap >= 0 && (!line.cut || line.gap <= 10), JSON.stringify(line));
+    await sleep(500); await shot('nets-receiver-line');
     // Open the menu: Wallet Connect + OneKey networks, the pair's networks marked.
     await c(`document.querySelector('.br-wallet').click()`);
     const menu = await until(() => c(`(function(){ var m=document.querySelector('.br-wallet-pop'); return m && { text: m.innerText.replace(/\\s+/g,' '), rows: m.querySelectorAll('.br-wallet-row').length, pair: [...m.querySelectorAll('.br-wallet-row.is-pair')].map(r=>r.innerText.split(String.fromCharCode(10))[0]) }; })()`), 5000);
