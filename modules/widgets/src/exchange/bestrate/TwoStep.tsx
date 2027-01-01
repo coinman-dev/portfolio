@@ -5,7 +5,7 @@ import { TON_CHAIN_ID } from './catalog';
 import { amountUSD } from './providers/common';
 import { TENET_MESH } from './providers/tenet';
 import { readTonBalance, readTonCoins } from './execute/ton';
-import { NextSwap, SwapRecord, loadHistory, onHistoryChange, saveRecord } from './history';
+import { NextSwap, SwapRecord, loadHistory, onHistoryChange, updateRecord } from './history';
 import { formatAmount, formatDuration, formatUSD, shortAddress } from './format';
 import { useT } from './i18n';
 
@@ -276,7 +276,7 @@ export const NextStepBar: React.FC<NextProps> = ({ onSwap }) => {
         const left = held < arrived ? held : arrived;
         if (left < 1_000_000n && !fresh) {
           // Swapped or moved elsewhere: nothing is left for the second step.
-          void saveRecord({ ...record, next: { ...record.next!, closed: true } });
+          void updateRecord(record, { next: { ...record.next!, closed: true } });
           continue;
         }
         steps.push({ record, left: left < 1_000_000n ? arrived : left });
@@ -339,7 +339,7 @@ export const NextStepBar: React.FC<NextProps> = ({ onSwap }) => {
                 className="br-icon-btn"
                 title={t('Put away; the USDT stay on your account')}
                 aria-label={t('Close')}
-                onClick={() => void saveRecord({ ...record, next: { ...next, closed: true } })}
+                onClick={() => void updateRecord(record, { next: { ...next, closed: true } })}
               >
                 ×
               </button>

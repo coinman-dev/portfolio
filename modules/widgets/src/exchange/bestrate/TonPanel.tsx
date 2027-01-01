@@ -7,7 +7,7 @@ import { RankedRoute } from './search';
 import { amountUSD } from './providers/common';
 import { buildTonSwap, signedHash, TonSwapPlan } from './execute/ton';
 import { Delivery, watchDelivery } from './execute/status';
-import { recordOneKeySwap, saveRecord } from './history';
+import { recordOneKeySwap, updateRecord } from './history';
 import { formatAmount, formatExchangeRates, formatUSD, shortAddress } from './format';
 import { tr, useT } from './i18n';
 
@@ -118,7 +118,7 @@ export const TonPanel: React.FC<TonPanelProps> = (props) => {
       const onUpdate = (d: Delivery) => !abort.current.signal.aborted && setNote(d.state === 'pending' ? d.detail ?? null : null);
       const result = await watchDelivery(current.status, sent, onUpdate, abort.current.signal);
       if (result.state === 'pending') return; // closed or slow: the history follows it
-      void saveRecord({ ...record, status: result.state, detail: result.detail });
+      void updateRecord(record, { status: result.state, detail: result.detail });
       if (result.state === 'done') {
         setNote(result.detail ?? null);
         setPhase('done');

@@ -8,7 +8,7 @@ import { amountUSD } from './providers/common';
 import { SUN_ROUTER, TRX } from './providers/sunswap';
 import { PERMIT2, TronStep, TronSwapPlan, buildTronSwap, sendTronStep, waitTronTx } from './execute/tron';
 import { Delivery, watchDelivery } from './execute/status';
-import { recordOneKeySwap, saveRecord } from './history';
+import { recordOneKeySwap, updateRecord } from './history';
 import { formatAmount, formatExchangeRates, formatUSD, shortAddress } from './format';
 import { tr, useT } from './i18n';
 
@@ -169,7 +169,7 @@ export const TronPanel: React.FC<TronPanelProps> = (props) => {
       setPhase('pending');
       const result: Delivery = await watchDelivery(current.status, sent, () => undefined, signal);
       if (result.state === 'pending') return; // closed or slow: the history follows it
-      void saveRecord({ ...record, status: result.state, detail: result.detail });
+      void updateRecord(record, { status: result.state, detail: result.detail });
       if (result.state === 'done') setPhase('done');
       else fail(tr('The swap failed{detail}.', { detail: result.detail ? ` (${result.detail})` : '' }));
       diag('info', 'BESTRATE', `tron swap ${sent}: ${result.state} ${result.detail ?? ''}`);

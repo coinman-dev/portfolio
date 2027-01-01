@@ -5,21 +5,21 @@ import { QuoteRequest } from './types';
 import { RankedRoute } from './search';
 import { amountUSD } from './providers/common';
 import { isNative } from './catalog';
-import { ExecPlan, buildPlan } from './execute/plan';
+import { ExecPlan, buildPlan, extraFeeUSD } from './execute/plan';
 import { SimulationResult, simulatePlan } from './execute/simulate';
-import { RunProgress, RunStep, pendingApprovals, runPlan } from './execute/run';
+import { NotSent, OutcomeUnknown, QuoteExpired, RunProgress, RunStep, pendingApprovals, runPlan } from './execute/run';
 import { Delivery, watchDelivery } from './execute/status';
 import { explainRevert, readBalance } from './execute/balance';
 import { NextSwap, SwapRecorder } from './history';
 import { formatAmount, formatExchangeRates, formatUSD, shortAddress } from './format';
 import { tr, useT } from './i18n';
 
-/** A plan older than this is rebuilt before signing — quotes go stale. */
-const PLAN_TTL_MS = 60_000;
+/** A plan older than this is rebuilt before signing — quotes go stale (deBridge's in half a minute, by its docs). */
+const planTtlMs = (plan: ExecPlan) => (plan.provider === 'debridge' ? 30_000 : 60_000);
 const LOSS_WARN_PCT = 1;
 const LARGE_USD = 50_000;
 
-type Phase = 'building' | 'review' | 'running' | 'delivering' | 'done' | 'refunded' | 'error';
+type Phase = 'building' | 'review' | 'running' | 'delivering' | 'unknown' | 'done' | 'refunded' | 'error';
 
 const STEP_LABELS: Record<RunStep, string> = {
   reset: 'Reset the old approval to 0',
@@ -52,6 +52,8 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
   const [acceptLoss, setAcceptLoss] = useState(false);
   const [gasWarning, setGasWarning] = useState<string | null>(null);
   const [receiverAck, setReceiverAck] = useState(false);
+  /** Why the numbers are new: a quote renewed after the approval. */
+  const [notice, setNotice] = useState<string | null>(null);
   const abort = useRef(new AbortController());
 
   const outToken = isNative(req.toChain, req.toToken) ? null : (req.toToken.address as `0x${string}`);
@@ -60,7 +62,11 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
   const prepare = useCallback(async (): Promise<ExecPlan | null> => {
     setPhase('building');
     setError(null);
+    setNotice(null);
+    setProgress({});
     setGasWarning(null);
+    // Agreed to for the numbers shown then.
+    setAcceptLoss(false);
     try {
       // Balances first: without the funds there is nothing to quote for real.
       const owner = req.fromAddress as `0x${string}`;
@@ -132,7 +138,7 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
   const confirm = async () => {
     const current = plan;
     if (!current) return;
-    if (Date.now() - current.builtAt > PLAN_TTL_MS) {
+    if (Date.now() - current.builtAt > planTtlMs(current)) {
       // Stale quote: rebuild and show the fresh numbers; the user confirms again.
       await prepare();
       return;
@@ -161,12 +167,28 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
       diag('info', 'BESTRATE', `${current.providerName} delivery: ${result.state} ${result.detail ?? ''}`);
     } catch (err: any) {
       const message = err?.shortMessage ?? err?.message ?? String(err);
-      const rejected = /reject|denied|cancel/i.test(message);
-      const shown = rejected ? tr('Cancelled in the wallet. Nothing more was sent.') : explainRevert(message, req.fromToken.symbol);
+      diag('warn', 'BESTRATE', `${current.providerName} execution stopped: ${message}`);
+      if (err instanceof OutcomeUnknown) {
+        // Sent: the record stays "in progress", and a second try would send it twice.
+        setError(message);
+        setPhase('unknown');
+        return;
+      }
+      if (err instanceof QuoteExpired) {
+        recorder.finish('cancelled', 'the swap itself was never sent');
+        if (await prepare()) setNotice(message);
+        return;
+      }
+      const rejected = err instanceof NotSent || /reject|denied|cancel/i.test(message);
+      const shown =
+        err instanceof NotSent
+          ? message
+          : rejected
+            ? tr('Cancelled in the wallet. Nothing more was sent.')
+            : explainRevert(message, req.fromToken.symbol);
       recorder.finish(rejected ? 'cancelled' : 'failed', shown);
       setError(shown);
       setPhase('error');
-      diag('warn', 'BESTRATE', `${current.providerName} execution stopped: ${message}`);
     }
   };
 
@@ -180,13 +202,17 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
 
   const outUSD = plan ? amountUSD(plan.toAmount, req.toToken) : 0;
   const planRates = plan ? formatExchangeRates(plan.amount, req.fromToken, plan.toAmount, req.toToken) : null;
-  const lossPct = inputUSD > 0 && outUSD > 0 ? ((inputUSD - outUSD) / inputUSD) * 100 : 0;
+  // With the service's fee on top: on a small amount it can be most of the loss.
+  const lossPct = inputUSD > 0 && outUSD > 0 ? ((inputUSD + extraFeeUSD(plan!) - outUSD) / inputUSD) * 100 : 0;
   const needsLossAck = lossPct > LOSS_WARN_PCT;
   const simBlocks = !!simulation && simulation.supported && !simulation.ok;
   const otherReceiver = !!plan && plan.receiver.toLowerCase() !== plan.user.toLowerCase();
   const canConfirm =
     phase === 'review' && !simBlocks && (!needsLossAck || acceptLoss) && (!otherReceiver || receiverAck);
-  const busy = phase === 'building' || phase === 'running';
+  // Once the swap is out the window may be closed: the history follows it.
+  const swapOut = progress.swap?.state === 'pending';
+  const locked = phase === 'running' && !swapOut;
+  const busy = phase === 'building' || locked;
 
   return (
     <div className="br-modal" role="dialog" aria-label={t('Confirm swap')} onMouseDown={() => !busy && onClose(phase === 'done')}>
@@ -200,7 +226,7 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
             type="button"
             className="br-icon-btn"
             aria-label={t('Close')}
-            disabled={phase === 'running'}
+            disabled={locked}
             onClick={() => onClose(phase === 'done')}
           >
             ×
@@ -268,7 +294,7 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
           </div>
         )}
 
-        {plan && (phase === 'review' || phase === 'running' || phase === 'delivering' || phase === 'done' || phase === 'refunded') && (
+        {plan && (phase === 'review' || phase === 'running' || phase === 'delivering' || phase === 'unknown' || phase === 'done' || phase === 'refunded') && (
           <ol className="br-exec__steps">
             {steps.map((step) => {
               const p = progress[step];
@@ -318,6 +344,7 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
               })}
           </div>
         )}
+        {phase === 'review' && notice && <div className="br-warn">{notice}</div>}
         {phase === 'review' && gasWarning && <div className="br-warn">{gasWarning}</div>}
 
         {phase === 'review' && otherReceiver && plan && (
@@ -358,6 +385,7 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
         {phase === 'refunded' && (
           <div className="br-exec__sim br-warn">{t('The transfer was not filled and was refunded to your wallet.')}</div>
         )}
+        {phase === 'unknown' && error && <div className="br-exec__sim br-warn">{error} {txLink(progress.swap?.hash)}</div>}
         {phase === 'error' && error && <div className="br-exec__sim is-bad">{error}</div>}
 
         <div className="br-exec__actions">
@@ -374,10 +402,10 @@ export const ExecutePanel: React.FC<ExecutePanelProps> = (props) => {
           <button
             type="button"
             className="br-btn br-btn--ghost"
-            disabled={phase === 'running'}
+            disabled={locked}
             onClick={() => onClose(phase === 'done')}
           >
-            {phase === 'done' || phase === 'delivering' || phase === 'refunded' ? t('Close') : t('Cancel')}
+            {swapOut || phase === 'unknown' || phase === 'done' || phase === 'delivering' || phase === 'refunded' ? t('Close') : t('Cancel')}
           </button>
         </div>
       </div>

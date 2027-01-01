@@ -9,21 +9,31 @@ import { TENET_MESH } from '../providers/tenet';
 /**
  * The only contracts a Best Rate transaction may call, or approve, per
  * service — taken from each service's own documentation (checked
- * 2026-09-29). A quote pointing anywhere else is refused before the wallet
+ * 2026-09-29, Relay 2027-01-01). A quote pointing anywhere else is refused before the wallet
  * sees it.
  */
 
 // Relay: depository (deposits), approval proxy and router (swaps), receiver.
-// https://docs.relay.link/references/protocol/addresses, api.relay.link/chains
-const RELAY_DEPOSITORY_ALT = '0x59916da825d2d2ec1bf878d71c88826f6633ecca';
-const RELAY_DEPOSITORY_ALT_CHAINS = new Set([25, 1088, 5000, 59144]);
+// On 26 October 2026 Relay moved to v3.2 and keeps v3 alive ("allow both pairs");
+// Cronos, Metis, Mantle and Linea have contracts of their own.
+// https://docs.relay.link/references/api/api_resources/contract-addresses, api.relay.link/chains
+const RELAY_ALT_CHAINS = new Set([25, 1088, 5000, 59144]);
+const RELAY_ALT = [
+  '0x59916da825d2d2ec1bf878d71c88826f6633ecca', // Depository
+  '0xe4dfbd5e6784db1058124e2c87554c0591f0fb7b', // ApprovalProxy v3.2
+  '0x6328ea02d28131e58b28e55c6258258a30d90e05', // Router v3.2
+  '0x8754bc615047de01228a7527b712806a71a8dc9a', // ApprovalProxy v3
+  '0x9ef6d3c2f60d7b9008d74cab1fc0f899c957c819', // Router v3
+];
 const RELAY_COMMON = [
-  '0xccc88a9d1b4ed6b0eaba998850414b24f1c315be', // ApprovalProxy
-  '0xb92fe925dc43a0ecde6c8b1a2709c170ec4fff4f', // ERC20Router
+  '0x4cd00e387622c35bddb9b4c962c136462338bc31', // Depository
+  '0x5567954cd026cebfe486062cb75848e0f1c12e58', // ApprovalProxy v3.2
+  '0x0729e2a4716d9f7dd17858d5d504426d228697f7', // Router v3.2
+  '0xccc88a9d1b4ed6b0eaba998850414b24f1c315be', // ApprovalProxy v3
+  '0xb92fe925dc43a0ecde6c8b1a2709c170ec4fff4f', // Router v3
 ];
 const relayContracts = (chainId: number) => [
-  RELAY_DEPOSITORY_ALT_CHAINS.has(chainId) ? RELAY_DEPOSITORY_ALT : '0x4cd00e387622c35bddb9b4c962c136462338bc31',
-  ...RELAY_COMMON,
+  ...(RELAY_ALT_CHAINS.has(chainId) ? RELAY_ALT : RELAY_COMMON),
   chainId === 747474 ? '0x9ff28846cd0640ba4aac04d3ebbe651cac5fe609' : '0xa5f565650890fba1824ee0f21ebbbf660a179934',
 ];
 

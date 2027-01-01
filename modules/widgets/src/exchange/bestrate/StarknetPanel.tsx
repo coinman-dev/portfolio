@@ -17,7 +17,7 @@ import {
   waitStarknetTx,
 } from './execute/starknet';
 import { explainRevert } from './execute/balance';
-import { recordOneKeySwap, saveRecord, SwapRecord } from './history';
+import { recordOneKeySwap, updateRecord, SwapRecord } from './history';
 import { formatAmount, formatExchangeRates, formatUSD, shortAddress } from './format';
 import { tr, useT } from './i18n';
 
@@ -157,7 +157,7 @@ export const StarknetPanel: React.FC<StarknetPanelProps> = (props) => {
       const result = await waitStarknetTx(sent, abort.current.signal);
       if (result.state === 'pending') return; // closed or slow: the history follows it
       const detail = result.state === 'failed' ? readableReason(result.reason) : undefined;
-      void saveRecord({ ...record, status: result.state, detail });
+      void updateRecord(record, { status: result.state, detail });
       if (result.state === 'done') {
         setPhase('done');
       } else {

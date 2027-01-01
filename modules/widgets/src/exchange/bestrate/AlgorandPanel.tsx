@@ -8,7 +8,7 @@ import { amountUSD } from './providers/common';
 import { ROUTER_APP } from './providers/haystack';
 import { AlgorandPlan, buildAlgorandSwap, groupToSign, sendAlgorandGroup } from './execute/algorand';
 import { watchDelivery } from './execute/status';
-import { recordOneKeySwap, saveRecord } from './history';
+import { recordOneKeySwap, updateRecord } from './history';
 import { formatAmount, formatExchangeRates, formatUSD, shortAddress } from './format';
 import { tr, useT } from './i18n';
 
@@ -122,7 +122,7 @@ export const AlgorandPanel: React.FC<AlgorandPanelProps> = (props) => {
       setPhase('pending');
       const result = await watchDelivery(current.status, sent, () => undefined, signal);
       if (result.state === 'pending') return; // closed or slow: the history follows it
-      void saveRecord({ ...record, status: result.state, detail: result.detail });
+      void updateRecord(record, { status: result.state, detail: result.detail });
       if (result.state === 'done') setPhase('done');
       else fail(tr('The swap failed{detail}.', { detail: result.detail ? ` (${result.detail})` : '' }));
       diag('info', 'BESTRATE', `algorand swap ${sent}: ${result.state} ${result.detail ?? ''}`);

@@ -7,13 +7,14 @@ import { receiverBytes } from './address';
 import { relayQuote } from '../providers/relay';
 import { socketQuoteUrl } from '../providers/socket';
 import { kyberBuildUrl, kyberRoutesUrl } from '../providers/kyberswap';
-import { debridgeChainId, debridgeCreateTxUrl } from '../providers/debridge';
+import { debridgeAuthority, debridgeChainId, debridgeCreateTxUrl } from '../providers/debridge';
 import { lifiRoutesBody, lifiToolNames } from '../providers/lifi';
 import { ThorLikeId, thorlikeConfig, thorlikeEvmSend } from '../providers/thorlike';
 import { ACROSS_SPOKE_POOLS, acrossPeriphery, acrossSwapUrl } from '../providers/across';
 import { meshQuote, meshSendData } from '../providers/tenet';
 import { VELORA_AUGUSTUS, veloraBuild, veloraPriceUrl } from '../providers/velora';
 import { sushiRouter, sushiUrl } from '../providers/sushi';
+import { nativePriceOf } from '../catalog';
 import { TrVars, tr } from '../i18n';
 
 /** What gets tracked after the source transaction lands. */
@@ -56,6 +57,8 @@ export interface ExecPlan {
   tx: { to: Hex; data: Hex; value: bigint };
   /** Native coin sent on top of the input (deBridge's fixed fee). */
   extraValue: bigint;
+  /** USD price of that coin; 0 when unknown. */
+  nativeUSD: number;
   toAmount: bigint;
   toAmountMin: bigint;
   sameChain: boolean;
@@ -126,6 +129,7 @@ function baseFields(route: RankedRoute, req: QuoteRequest) {
     token: native ? null : (req.fromToken.address as Hex),
     amount: req.amount,
     sameChain: req.fromChain.id === req.toChain.id,
+    nativeUSD: req.fromNativePriceUSD,
     builtAt: Date.now(),
   };
 }
@@ -143,6 +147,9 @@ async function relayPlan(route: RankedRoute, req: QuoteRequest, signal: AbortSig
   if (approvals.length) {
     const decoded = decodeFunctionData({ abi: APPROVE_ABI, data: approvals[0].data.data });
     spender = decoded.args[0] as Hex;
+  } else if (!isNativeToken(req.fromChain, req.fromToken)) {
+    // Relay names no approval when the allowance is there already: the contract called takes the tokens.
+    spender = data.to;
   }
   if (!requestId) fail('Relay did not return a request id to track');
   return {
@@ -233,12 +240,12 @@ async function debridgePlan(route: RankedRoute, req: QuoteRequest, signal: Abort
   if (!same(order.giveTokenAddress, giveToken)) fail('deBridge order gives a different token');
   if (order.giveAmount !== req.amount) fail('deBridge order gives a different amount');
   if (!same(order.receiverDst, receiver)) fail('deBridge order pays a different receiver');
-  if (!same(order.orderAuthorityAddressDst, receiver)) fail('deBridge order is controlled by another address');
+  if (!same(order.orderAuthorityAddressDst, receiverBytes(debridgeAuthority(req, req.fromAddress!, req.toAddress!)))) {
+    fail('deBridge order is controlled by another address');
+  }
   if (!same(order.givePatchAuthoritySrc, req.fromAddress)) fail('deBridge order can be changed by another address');
   if (order.externalCall !== '0x') fail('deBridge order carries a call on the destination chain');
-  if (order.allowedCancelBeneficiarySrc !== '0x' && !same(order.allowedCancelBeneficiarySrc, req.fromAddress)) {
-    fail('deBridge order refunds to another address');
-  }
+  if (!same(order.allowedCancelBeneficiarySrc, req.fromAddress)) fail('deBridge order refunds to another address');
   if (Number(order.takeChainId) !== debridgeChainId(req.toChain.id)) fail('deBridge order targets another chain');
 
   const fixFee = BigInt(body.fixFee ?? 0);
@@ -460,9 +467,13 @@ export async function buildPlan(route: RankedRoute, req: QuoteRequest, signal: A
   const build = builders[route.provider];
   if (!build) fail('{provider} cannot be executed here', { provider: route.providerName });
   const plan = await build(route, req, signal);
+  if (plan.extraValue > 0n && !(plan.nativeUSD > 0)) plan.nativeUSD = await nativePriceOf(req.fromChain);
   checkPlan(plan, req);
   return plan;
 }
+
+/** The fee paid on top of the input, in USD. */
+export const extraFeeUSD = (plan: ExecPlan) => (Number(plan.extraValue) / 1e18) * plan.nativeUSD;
 
 /**
  * The last word before the wallet: the transaction and the approval may only
@@ -490,7 +501,10 @@ export function checkPlan(plan: ExecPlan, req: QuoteRequest): void {
   const maxValue = (plan.token ? 0n : plan.amount) + plan.extraValue;
   if (plan.tx.value > maxValue) fail('the transaction sends more native coin than the swap needs');
   // Fees in the native coin on top (deBridge, some LI.FI bridges) are a few dollars.
-  const extraUSD = (Number(plan.extraValue) / 1e18) * req.fromNativePriceUSD;
+  const extraUSD = extraFeeUSD(plan);
+  if (plan.extraValue > 0n && !(extraUSD > 0)) {
+    fail('the price of {symbol} is unknown now, so the fee cannot be checked — try again in a minute', { symbol: req.fromChain.nativeSymbol });
+  }
   if (extraUSD > MAX_EXTRA_FEE_USD) fail('fixed fee of {usd}$ is unusually high', { usd: extraUSD.toFixed(2) });
   if (plan.toAmountMin > plan.toAmount) fail('minimum received is above the quote');
   if (plan.toAmountMin <= 0n) fail('no minimum amount to receive');

@@ -121,7 +121,17 @@ export async function watchDelivery(
       onUpdate(stale);
       return stale;
     }
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    if (signal.aborted) break;
+    // Ends at once when the window closes, so that the history can follow the swap from there.
+    await new Promise<void>((resolve) => {
+      const wake = () => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', wake);
+        resolve();
+      };
+      const timer = setTimeout(wake, POLL_MS);
+      signal.addEventListener('abort', wake);
+    });
   }
   return { state: 'pending' };
 }

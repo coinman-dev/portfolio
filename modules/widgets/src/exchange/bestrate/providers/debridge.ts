@@ -46,6 +46,13 @@ export function debridgeChainId(lifiChainId: number): number {
 }
 
 /**
+ * Who may cancel an order nobody fills: deBridge asks for an address the user
+ * controls. The sender's own on any EVM network, whoever receives; elsewhere
+ * only the receiver has an address of the right kind.
+ */
+export const debridgeAuthority = (req: QuoteRequest, user: string, receiver: string) => (req.toChain.type === 'EVM' ? user : receiver);
+
+/**
  * Without addresses the API only estimates; with them it also returns the
  * order transaction, paying `receiver` and refundable to `user`.
  */
@@ -63,7 +70,9 @@ export function debridgeCreateTxUrl(req: QuoteRequest, user?: string, receiver?:
   if (user && receiver) {
     params.set('dstChainTokenOutRecipient', receiver);
     params.set('srcChainOrderAuthorityAddress', user);
-    params.set('dstChainOrderAuthorityAddress', receiver);
+    params.set('dstChainOrderAuthorityAddress', debridgeAuthority(req, user, receiver));
+    // A cancelled order gives the coins back to the sender, nobody else.
+    params.set('srcAllowedCancelBeneficiary', user);
     params.set('senderAddress', user);
   }
   return `https://dln.debridge.finance/v1.0/dln/order/create-tx?${params}`;
@@ -87,8 +96,14 @@ export const debridgeProvider: Provider = {
     const fixedFeeUSD = (Number(body.fixFee ?? 0) / 10 ** nativeDecimals) * req.fromNativePriceUSD;
     // `protocolFee` is counted in whatever token deBridge swaps the input
     // into first, so the USD figure from the cost breakdown is the one to use.
-    const costUSD = (type: string) =>
-      Number((estimation.costsDetails ?? []).find((c: any) => c.type === type)?.payload?.feeApproximateUsdValue) || 0;
+    // The solver's part comes without one, in the token paid out.
+    const outPrice = (Number(out.recommendedApproximateUsdValue ?? out.approximateUsdValue) || 0) / (Number(out.recommendedAmount ?? out.amount) || 1);
+    const costUSD = (type: string) => {
+      const cost = (estimation.costsDetails ?? []).find((c: any) => c.type === type);
+      const usd = Number(cost?.payload?.feeApproximateUsdValue) || 0;
+      const inOutput = String(cost?.tokenOut).toLowerCase() === String(out.address).toLowerCase();
+      return usd || (inOutput ? Number(cost?.payload?.feeAmount ?? 0) * outPrice || 0 : 0);
+    };
     const protocolFeeUSD = costUSD('DlnProtocolFee');
     const inputUSD = Number(estimation.srcChainTokenIn?.approximateUsdValue) || amountUSD(req.amount, req.fromToken);
     const fees: FeeLine[] = [

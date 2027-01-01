@@ -113,6 +113,12 @@ export function saveRecord(record: SwapRecord): Promise<void> {
   return queue;
 }
 
+/** Changes a record as it stands now: a copy read earlier would undo what was written since. */
+export function updateRecord(record: SwapRecord, change: Partial<SwapRecord>): Promise<void> {
+  const last = queue.then(() => loadHistory()).then((list) => list.find((r) => r.id === record.id) ?? record);
+  return last.then((current) => saveRecord({ ...current, ...change }));
+}
+
 /** Follows one swap from the first transaction to its outcome, writing each step down. */
 export class SwapRecorder {
   private record: SwapRecord | null = null;
@@ -311,34 +317,43 @@ export async function resumePending(signal: AbortSignal): Promise<void> {
   }
 }
 
+const REVERTED = 'the swap transaction reverted';
+/** Followed by a transaction of the user's own EVM wallet. */
+const FROM_EVM: StatusRef['kind'][] = ['relay', 'debridge', 'socket', 'lifi', 'thorlike', 'across', 'layerzero'];
+
 async function follow(record: SwapRecord, hash: string, signal: AbortSignal): Promise<void> {
   try {
-    if (record.from.chainId === STARKNET_CHAIN_ID) {
+    // (STRK sent to a NEAR deposit address is followed like any other deposit.)
+    if (record.from.chainId === STARKNET_CHAIN_ID && record.statusRef.kind === 'none') {
       const result = await starknetTxState(hash, signal);
       if (result.state === 'pending') return;
-      await saveRecord({
-        ...record,
+      await updateRecord(record, {
         status: result.state,
         detail: result.state === 'failed' ? readableReason(result.reason) : undefined,
       });
       return;
     }
+    const receipt = () => getTransactionReceipt(wagmiConfig, { hash: hash as `0x${string}`, chainId: record.from.chainId as any });
     if (record.statusRef.kind === 'none') {
       // Same-chain swap: its receipt is the whole story.
-      const receipt = await getTransactionReceipt(wagmiConfig, {
-        hash: hash as `0x${string}`,
-        chainId: record.from.chainId as any,
-      });
-      await saveRecord({
-        ...record,
-        status: receipt.status === 'success' ? 'done' : 'failed',
-        detail: receipt.status === 'success' ? undefined : 'the swap transaction reverted',
+      const { status } = await receipt();
+      await updateRecord(record, {
+        status: status === 'success' ? 'done' : 'failed',
+        detail: status === 'success' ? undefined : REVERTED,
       });
       return;
     }
+    // A bridge never hears of a deposit that reverted and would be asked about it for ever.
+    if (FROM_EVM.includes(record.statusRef.kind) && wagmiConfig.chains.some((c) => c.id === record.from.chainId)) {
+      const sent = await receipt().catch(() => null);
+      if (sent?.status === 'reverted') {
+        await updateRecord(record, { status: 'failed', detail: REVERTED });
+        return;
+      }
+    }
     const result = await watchDelivery(record.statusRef, hash, () => undefined, signal);
     if (signal.aborted || result.state === 'pending') return;
-    await saveRecord({ ...record, status: result.state, detail: result.detail });
+    await updateRecord(record, { status: result.state, detail: result.detail });
     diag('info', 'BESTRATE', `history ${record.id}: ${record.providerName} ${result.state}`);
   } catch {
     // Not mined yet or the service is unreachable — the next look will tell.
