@@ -52,9 +52,17 @@ Object.assign(window.$onekey, {
   },
   tron: {
     tronWeb: null,
-    async request({ method }) {
-      if (method === 'tron_requestAccounts') { this.tronWeb = { defaultAddress: { base58: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE' } }; return netCall('tron', { code: 200 }); }
-      if (method === 'tron_accounts') return this.tronWeb ? ['TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE'] : [];
+    // Like OneKey: the signed transaction comes back with the signature in it. Nothing is sent anywhere.
+    async request({ method, params }) {
+      const m = window.__mock;
+      const address = m.tron || 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE';
+      if (method === 'tron_requestAccounts') { this.tronWeb = { defaultAddress: { base58: address } }; return netCall('tron', { code: 200 }); }
+      if (method === 'tron_accounts') return this.tronWeb || m.tron ? [address] : [];
+      if (method === 'tron_signTransaction') {
+        (m.tronSigned ||= []).push(JSON.parse(JSON.stringify(params)));
+        if (m.rejectNext) { m.rejectNext = false; throw Object.assign(new Error('User rejected the request.'), { code: 4001 }); }
+        return { ...params, ...(m.tronOther ? { txID: 'f'.repeat(64) } : {}), signature: ['ab'.repeat(64) + '1b'] };
+      }
       throw new Error('unsupported');
     },
   },
