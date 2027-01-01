@@ -21,7 +21,9 @@ interface RouteCardProps {
   fromToken: BrToken;
   fromAmount: bigint;
   toToken: BrToken;
-  /** Net USD of the top route, for the "−$x vs best" line. */
+  /** What is given, in USD (0 when the price is unknown): the red "−$x" counts from it. */
+  inputUSD: number;
+  /** Net USD of the top route: how far behind it this one is, in the tooltip. */
   bestNetUSD?: number;
   onOpenSite: (url: string) => void;
   /** Why this route cannot be signed here; null when it can. Undefined hides the button. */
@@ -37,6 +39,7 @@ export const RouteCard: React.FC<RouteCardProps> = ({
   fromToken,
   fromAmount,
   toToken,
+  inputUSD,
   bestNetUSD,
   onOpenSite,
   swapBlocker,
@@ -47,6 +50,16 @@ export const RouteCard: React.FC<RouteCardProps> = ({
   const t = useT();
   const [open, setOpen] = useState(false);
   const behind = bestNetUSD != null ? bestNetUSD - route.netUSD : 0;
+  // Without both prices there is nothing to compare with.
+  const lost = inputUSD > 0 && route.toUSD > 0 ? inputUSD - route.netUSD : 0;
+  const lostPct = lost > 0 ? ((lost / inputUSD) * 100).toFixed(2) : '0';
+  const netTitle = [
+    t('What arrives, minus gas and fees paid on top'),
+    lost > 0.005 && t('{amount} ({pct}%) less than the {input} you give', { amount: formatUSD(lost), pct: lostPct, input: formatUSD(inputUSD) }),
+    behind > 0.005 && t('{amount} less than the best route', { amount: formatUSD(behind) }),
+  ]
+    .filter(Boolean)
+    .join('\n');
   const rates = formatExchangeRates(fromAmount, fromToken, route.toAmount, toToken);
   const classes = [
     'br-route',
@@ -73,7 +86,7 @@ export const RouteCard: React.FC<RouteCardProps> = ({
           )}
           {route.estimateOnly && <span className="br-badge br-badge--estimate">{t('Estimate · site only')}</span>}
           {route.suspicious && <span className="br-badge br-badge--bad">{t('Too good to be true')}</span>}
-          {route.heavyLoss && <span className="br-badge br-badge--bad">{t('Loses over 3%')}</span>}
+          {route.heavyLoss && <span className="br-badge br-badge--bad">{t('Loses {pct}%', { pct: lostPct })}</span>}
           {route.capacityWarning && (
             <span className="br-badge br-badge--bad" title={route.capacityWarning}>
               {t('Thin liquidity')}
@@ -138,9 +151,9 @@ export const RouteCard: React.FC<RouteCardProps> = ({
       </div>
 
       <div className="br-route__facts">
-        <span title={t('What arrives, minus gas and fees paid on top')}>
+        <span title={netTitle}>
           {t('Net')} <strong>{formatUSD(route.netUSD)}</strong>
-          {behind > 0.005 && <em className="br-behind"> −{formatUSD(behind)}</em>}
+          {lost > 0.005 && <em className="br-lost"> −{formatUSD(lost)}</em>}
         </span>
         <span title={route.serviceFeeNote && t(route.serviceFeeNote)}>
           {t('Service fee')} <strong>{formatPct(route.serviceFeePct)}</strong>

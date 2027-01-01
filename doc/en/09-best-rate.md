@@ -68,11 +68,14 @@ Each route card shows:
 - the amount you receive and its value in dollars;
 - the service and the way it goes (for example "Maya Protocol · stream via
   Maya Protocol pools, 3 sub-swaps");
-- **Net** — the amount received minus gas and the fees paid on top;
+- **Net** — the amount received minus gas and the fees paid on top; the red
+  number beside it is how much less that is than what you give, in dollars
+  (point at it for the percent and the distance to the best route);
 - **Service fee**, **Gas** and **Time**;
 - labels: **Recommended**, **Most received**, **0% fee**, **Estimate · site
   only** and others; **Thin liquidity** warns that the pool is small for this
-  amount and names the pool and the swap's share of it;
+  amount and names the pool and the swap's share of it; **Loses N%** appears
+  when more than 3% of the value is lost;
 - **Details** — the full breakdown.
 
 When routes are within 0.1% of each other, the more reliable service is

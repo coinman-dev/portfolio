@@ -76,7 +76,7 @@ async function nearDeposit(name, from, to, amount, refund, address, memo) {
   const card = await p.card('NEAR Intents');
   check(`${name}: NEAR Intents quotes`, !!card, (card || (await p.failures())).slice(0, 170));
   if (!card) return;
-  const loss = /Loses over|Too good/.exec(card);
+  const loss = /Loses \d|Too good/.exec(card);
   check(`${name}: the price is near the market`, !loss, loss && card.slice(0, 200));
   await p.deposit('NEAR Intents');
   await p.type('.br-deposit input', refund);
@@ -96,20 +96,20 @@ const tasks = {
     for (const [name, to] of [['ADA', T.ada], ['APT', T.apt], ['USDC (Aptos)', T.aptUsdc], ['XLM', T.xlm], ['USDC (Stellar)', T.xlmUsdc]]) {
       const p = await open(T.sol, to, 5);
       const card = await p.card('NEAR Intents');
-      check(`SOL → ${name}: quoted`, !!card && !/Loses over|Too good/.test(card), (card || (await p.failures())).slice(0, 150));
+      check(`SOL → ${name}: quoted`, !!card && !/Loses \d|Too good/.test(card), (card || (await p.failures())).slice(0, 150));
     }
   },
   atom: async () => {
     const p = await open(T.atom, T.btc, 1000);
     const card = await p.card('THORChain');
-    check('ATOM → BTC: THORChain quotes', !!card && !/Loses over|Too good/.test(card), (card || (await p.failures())).slice(0, 200));
+    check('ATOM → BTC: THORChain quotes', !!card && !/Loses \d|Too good/.test(card), (card || (await p.failures())).slice(0, 200));
     await p.deposit('THORChain');
     const text = await until(async () => { const t = await p.panel(); return /cosmos1/.test(t) ? t : null; }, 40000);
     check('ATOM: the vault, the memo with the receiver, where to put it', /cosmos1[0-9a-z]{38}/.test(text || '') && (text || '').includes(BTC) && /memo field of your Cosmos wallet/.test(text) && !/OP_RETURN|hex /.test(text), (text || '').replace(/\n/g, ' | ').slice(0, 420));
     await p.shot('newnets-atom');
     const back = await open(T.btc, T.atom, 0.05);
     const b = await back.card('THORChain');
-    check('BTC → ATOM: THORChain quotes', !!b && !/Loses over|Too good/.test(b), (b || (await back.failures())).slice(0, 170));
+    check('BTC → ATOM: THORChain quotes', !!b && !/Loses \d|Too good/.test(b), (b || (await back.failures())).slice(0, 170));
   },
   stellarReceiver: async () => {
     const run = async (name, receiver, want) => {

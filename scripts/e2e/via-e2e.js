@@ -49,6 +49,14 @@ app.whenReady().then(async () => {
     check('a long pool list is cut with an ellipsis, the whole of it on hover', !!long && long.ellipsis === 'ellipsis' && long.title.length > 40, long && long.title);
     check('every card: site button in the actions, Details in the bottom row (as before)', info.every((x) => x.site && x.details));
     check('buttons stay on one row inside the card', info.every((x) => x.oneRow && x.inside));
+    // The red number beside Net: how much less than what is given, on every card, the best one too.
+    const money = (text) => Number(text.replace(/[^\d.]/g, ''));
+    const loss = JSON.parse(await c(`JSON.stringify({ input: [...document.querySelectorAll('.br-muted')].map(e=>e.innerText.trim()).find(x=>/^\\$[\\d,.]+$/.test(x)), cards: [...document.querySelectorAll('.br-route')].map(r=>({ net: r.querySelector('.br-route__facts strong').innerText, lost: (r.querySelector('.br-lost')||{}).innerText || '', title: r.querySelector('.br-route__facts span').title, badges: r.querySelector('.br-route__badges').innerText.replace(/\\n/g,' '), lines: new Set([...r.querySelectorAll('.br-route__facts > *')].map(e=>Math.round(e.getBoundingClientRect().top/12))).size })) })`));
+    console.log(JSON.stringify(loss, null, 1));
+    const input = money(loss.input || '');
+    check('every card that pays out less says how much less, the recommended one too', input > 0 && loss.cards.every((x) => { const d = input - money(x.net); return d > 0.01 ? Math.abs(money(x.lost) - d) < 0.02 : true; }) && /Рекомендуется/.test(loss.cards[0].badges) && !!loss.cards[0].lost, `${loss.input} → ${loss.cards.map((x) => x.net + ' ' + x.lost).join('; ')}`);
+    check('the label names the percent, only over 3%', loss.cards.every((x) => { const pct = ((input - money(x.net)) / input) * 100; const m = /Потери ([\d.]+)%/.exec(x.badges); return pct > 3.01 ? !!m && Math.abs(Number(m[1]) - pct) < 0.02 : pct < 2.99 ? !m : true; }), loss.cards.map((x) => x.badges).join('; '));
+    check('the tooltip: percent, and the distance to the best route on the others', /меньше, чем вы отдаёте/.test(loss.cards[0].title) && !/лучшего маршрута/.test(loss.cards[0].title) && /лучшего маршрута/.test(loss.cards[1].title), loss.cards[1].title.replace(/\n/g, ' | '));
     await shot('via-1');
   } catch (e) { check('no exception', false, e.stack); }
   console.log('=== RESULTS ===\n' + results.join('\n'));

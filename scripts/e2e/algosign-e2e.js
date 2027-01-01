@@ -111,7 +111,7 @@ app.whenReady().then(async () => {
     await mount('algo', USDC, '1000');
     const old = await until(() => swapButton(), 45000);
     check('page not updated yet: Swap is off and says to reload the tab', old?.disabled && /reload the CoinMan tab/.test(old.title), JSON.stringify(old));
-    check('the card: 0.10% service fee, network fee in cents', /Service fee 0\.10%/.test((old?.text || '').replace(/\s+/g, ' ')) && !/Loses over|Too good/.test(old?.text || ''), (old?.text || '').replace(/\n/g, ' | '));
+    check('the card: 0.10% service fee, network fee in cents', /Service fee 0\.10%/.test((old?.text || '').replace(/\s+/g, ' ')) && !/Loses \d|Too good/.test(old?.text || ''), (old?.text || '').replace(/\n/g, ' | '));
     await page.loadURL(`http://127.0.0.1:${PORT}/onekey/`);
     await p(`window.__mock.algo='${w.both}'; window.__mock.connected=true; true`);
     check('the new page adds Algorand signing to the existing connection', !!(await until(() => c(`CoinmanOneKey.getStatus().algorandReady`), 40000)));
