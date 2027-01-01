@@ -1,19 +1,19 @@
 # Best Rate
 
-**Exchange → Best Rate** («Лучший курс») одновременно спрашивает 26 сервисов
+**Exchange → Best Rate** («Лучший курс») одновременно спрашивает 27 сервисов
 обмена и переводов между сетями и показывает их предложения рядом, лучшие
 сверху.
 
 ![Best Rate](../images/ru/best-rate.png)
 
 Сервисы: LI.FI, Bungee/Socket, Relay, KyberSwap, CoW Protocol, deBridge,
-NEAR Intents, Maya Protocol, THORChain, Chainflip, SunSwap, Across, SushiSwap,
-Velora, Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
+NEAR Intents, Maya Protocol, THORChain, Chainflip, SunSwap, Haystack, Across,
+SushiSwap, Velora, Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
 swap.coffee, DeDust и Tenet (USDT0), а также ссылка на LlamaSwap для обменов
 внутри одной EVM-сети.
 
 Сети и монеты: EVM-сети, Solana, Tron, Sui, Starknet, TON, Cardano, Aptos,
-Stellar и Cosmos Hub (ATOM), а также нативные BTC, DASH, ZEC, LTC, DOGE, BCH и
+Stellar, Cosmos Hub (ATOM) и Algorand, а также нативные BTC, DASH, ZEC, LTC, DOGE, BCH и
 XRP.
 
 Переключатель **RU / EN** вверху меняет язык модуля.
@@ -82,7 +82,8 @@ Dogecoin, Bitcoin Cash и XRP. Чтобы сохранить адрес, вве�
 
 - **Обмен здесь** — маршрут подписывается из вашего кошелька в CoinMan после
   проверки контракта и симуляции транзакции. Кнопка **Обменять**. Обмены
-  внутри Starknet (AVNU, Fibrous), внутри Tron (SunSwap) и из TON (swap.coffee,
+  внутри Starknet (AVNU, Fibrous), внутри Tron (SunSwap), внутри
+  Algorand (Haystack) и из TON (swap.coffee,
   DeDust, Relay) подписываются в OneKey — см. [Кошельки → OneKey](08-wallets.md#onekey).
 - **Отправка из своего кошелька** — для монет без подключения кошелька (BTC,
   DASH, ZEC, LTC, DOGE, BCH, XRP, ADA, APT, XLM, ATOM), а также для NEAR Intents
@@ -113,6 +114,12 @@ Dogecoin, Bitcoin Cash и XRP. Чтобы сохранить адрес, вве�
 цена за это время стала хуже, CoinMan спросит ещё раз. Оставьте TRX на комиссию
 сети: около 1,5 TRX при продаже TRX и до 17 TRX при продаже токена со счёта без
 энергии. Монеты приходят только на счёт, который подписал.
+
+Обмен внутри Algorand (Haystack Router) — это одна подпись: перевод роутеру в
+группе транзакций, которая проходит целиком или не проходит совсем. Роутер
+берёт 0,10%. Новый для счёта токен добавляется той же подписью, за него остаются
+закреплены 0,1 ALGO. ALGO меняется только внутри Algorand: в другие сети его
+здесь не переводит ни один сервис.
 
 Обмены через Maya Protocol и THORChain из ETH, Arbitrum, Base, Avalanche и
 BSC тоже подписываются здесь; пока сеть отправки или выплаты остановлена,

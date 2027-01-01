@@ -1,18 +1,18 @@
 # Best Rate
 
-**Exchange → Best Rate** asks 26 exchange and bridge services at once and
+**Exchange → Best Rate** asks 27 exchange and bridge services at once and
 shows their offers side by side, best first.
 
 ![Best Rate](../images/en/best-rate.png)
 
 Services: LI.FI, Bungee/Socket, Relay, KyberSwap, CoW Protocol, deBridge,
-NEAR Intents, Maya Protocol, THORChain, Chainflip, SunSwap, Across, SushiSwap,
-Velora, Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
+NEAR Intents, Maya Protocol, THORChain, Chainflip, SunSwap, Haystack, Across,
+SushiSwap, Velora, Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
 swap.coffee, DeDust and Tenet (USDT0), plus a LlamaSwap link for swaps within
 one EVM network.
 
 Networks and coins: EVM networks, Solana, Tron, Sui, Starknet, TON, Cardano,
-Aptos, Stellar and Cosmos Hub (ATOM), and native BTC, DASH, ZEC, LTC, DOGE, BCH
+Aptos, Stellar, Cosmos Hub (ATOM) and Algorand, and native BTC, DASH, ZEC, LTC, DOGE, BCH
 and XRP.
 
 The **RU / EN** switch at the top changes the module's language.
@@ -82,7 +82,8 @@ The routes are grouped:
 
 - **Swap here** — the route is signed from your wallet in CoinMan, after the
   contract is checked and the transaction simulated. Button **Swap**. Swaps
-  within Starknet (AVNU, Fibrous), within Tron (SunSwap) and from TON
+  within Starknet (AVNU, Fibrous), within Tron (SunSwap), within
+  Algorand (Haystack) and from TON
   (swap.coffee, DeDust, Relay) are signed in OneKey — see [Wallets → OneKey](08-wallets.md#onekey).
 - **Send from your own wallet** — for coins without a wallet connection (BTC,
   DASH, ZEC, LTC, DOGE, BCH, XRP, ADA, APT, XLM, ATOM) and for NEAR Intents and
@@ -114,6 +115,12 @@ amount, then the swap itself, quoted and dry-run again right before its
 signature. If the price has become worse meanwhile, CoinMan asks you again. Keep
 some TRX for the network fee: about 1.5 TRX for TRX, up to about 17 TRX for a
 token on an account without energy. The coins come to the signing account only.
+
+A swap within Algorand (Haystack Router) takes one signature: the payment to the
+router, in a group of transactions that goes through whole or not at all. The
+router keeps 0.10%. A token new to the account is added in the same signature,
+and 0.1 ALGO stays locked for it. ALGO is swapped within Algorand only: no
+service here takes it to other networks.
 
 Maya Protocol and THORChain swaps from ETH, Arbitrum, Base, Avalanche and BSC
 are also signed here; they are refused while the source or the payout network

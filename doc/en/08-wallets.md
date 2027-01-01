@@ -46,8 +46,8 @@ Aptos, Cardano, Cosmos Hub, Stellar and Algorand.
    networks; click a network to use its address or to stop using it.
 
 Best Rate then fills in these addresses itself. Swaps within Starknet (AVNU,
-Fibrous) and swaps within Tron (SunSwap) and from TON (swap.coffee, DeDust, Relay) are signed in OneKey;
-for the other networks CoinMan uses the address only. If a TON or Tron swap asks to
+Fibrous) and swaps within Tron (SunSwap), within Algorand (Haystack) and from TON (swap.coffee, DeDust, Relay) are signed in OneKey;
+for the other networks CoinMan uses the address only. If a TON, Tron or Algorand swap asks to
 reload the CoinMan tab, refresh the page in OneKey's browser once. Keep the page open in OneKey while you sign. **DISCONNECT**
 ends the connection on both sides.
 
