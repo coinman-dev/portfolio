@@ -52,7 +52,7 @@ smaller one that has a route and offers to set it. For USDT from Ethereum or
 Arbitrum to a coin on TON it also offers **In two steps**: first USDT to TON
 through Tenet, signed in your EVM wallet, then the coin inside TON, signed in
 OneKey. The card shows the total loss and, when the second step moves the price,
-what it gives in parts. The TON account needs about 1 GRAM for gas and must have
+what it gives in parts. The TON account needs about 2 GRAM for gas and must have
 sent something before. Between the steps you hold USDT on TON; the second step
 waits above the routes until you make it or put it away.
 
@@ -141,6 +141,8 @@ shows:
 - the vault address, the amount and the memo;
 - commands for the Core wallet's console;
 - text for Electrum's "Pay to" field (Electrum, Electrum-LTC, Dash Electrum).
+  Electrum for Bitcoin counts in mBTC at first: choose BTC as its base unit
+  before pasting.
 
 Important:
 
@@ -163,6 +165,9 @@ to swap ADA, APT and XLM. Without a key the service keeps 0.25%.
   a new account needs at least 1 XLM. CoinMan checks both before it gives an
   address. Exchange accounts are not accepted.
 - **Cardano**: only addresses that start with `addr1`.
+- Send within half an hour. The address stays open longer, so that the deposit
+  has time to be confirmed: six hours for Bitcoin, Litecoin, Dogecoin and the
+  like, an hour for others. Coins confirmed after it closes may be lost.
 
 **ATOM** goes through THORChain: put the memo in the memo field of your Cosmos
 wallet exactly as shown.
@@ -216,7 +221,8 @@ Intents).
 
 **History** lists the swaps signed in CoinMan and the deposits you follow,
 with their status and links to the explorers. It is stored on your computer
-in `data/exchange-history.json`.
+in `data/exchange-history.json`. Once a swap is sent you can close its window:
+the history goes on following it, also after a restart.
 
 ![Swap history](../images/en/best-rate-history.png)
 
