@@ -1,5 +1,5 @@
 import { isAddress } from 'viem';
-import { isBech32, isStellarAccount, tonAccount } from './catalog';
+import { algorandBytes, isBech32, isStellarAccount, tonAccount } from './catalog';
 import { BrChain, ChainType } from './types';
 import { tr } from './i18n';
 
@@ -81,6 +81,7 @@ const ADDRESS_PATTERNS: Record<ChainType, RegExp> = {
   // A plain account; a muxed one (M…) carries an exchange's memo, which a swap cannot pay.
   STELLAR: /^G[A-Z2-7]{55}$/,
   COSMOS: /^cosmos1[02-9ac-hj-np-z]{38}$/,
+  ALGORAND: /^[A-Z2-7]{58}$/,
 };
 
 /** UTXO chains each have their own format; the family pattern above is Bitcoin's. */
@@ -109,6 +110,7 @@ export function isAddressFor(chain: BrChain, address: string): boolean {
   // The checksum of a TON address is checked too.
   if (chain.type === 'TON') return ADDRESS_PATTERNS.TON.test(value) && tonAccount(value) !== null;
   if (chain.type === 'STELLAR') return isStellarAccount(value);
+  if (chain.type === 'ALGORAND') return algorandBytes(value) !== null;
   if (chain.type === 'CARDANO') return ADDRESS_PATTERNS.CARDANO.test(value) && isBech32(value, 'addr');
   if (chain.type === 'COSMOS') return ADDRESS_PATTERNS.COSMOS.test(value) && isBech32(value, 'cosmos');
   return (UTXO_PATTERNS[addressKey(chain)] ?? ADDRESS_PATTERNS[chain.type]).test(value);
@@ -127,6 +129,7 @@ export const FAMILY_NAMES: Record<ChainType, string> = {
   APTOS: 'Aptos',
   STELLAR: 'Stellar',
   COSMOS: 'Cosmos',
+  ALGORAND: 'Algorand',
 };
 
 /** "Dash address", "Solana address": UTXO chains by their own name. */

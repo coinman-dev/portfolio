@@ -31,6 +31,8 @@ import { ExecutePanel } from './ExecutePanel';
 import { StarknetPanel } from './StarknetPanel';
 import { TonPanel } from './TonPanel';
 import { TronPanel } from './TronPanel';
+import { AlgorandPanel } from './AlgorandPanel';
+import { readAlgorandBalance } from './execute/algorand';
 import { readTronBalance } from './execute/tron';
 import { accountNetworkName, ShownWallet, WalletMenu } from './WalletMenu';
 import { DepositPanel } from './DepositPanel';
@@ -86,6 +88,8 @@ const STARKNET_SIGNABLE: ProviderId[] = ['avnu', 'fibrous'];
 const TON_SIGNABLE: ProviderId[] = ['swapcoffee', 'dedust', 'relay'];
 /** …and from Tron. */
 const TRON_SIGNABLE: ProviderId[] = ['sunswap'];
+/** …and within Algorand. */
+const ALGORAND_SIGNABLE: ProviderId[] = ['haystack'];
 /** The OneKey network whose address can stand for a chain's typed-in one. */
 function oneKeyNetworkOf(chain: BrChain): AccountNetwork | null {
   switch (chain.type) {
@@ -107,6 +111,8 @@ function oneKeyNetworkOf(chain: BrChain): AccountNetwork | null {
       return 'stellar';
     case 'COSMOS':
       return 'cosmos';
+    case 'ALGORAND':
+      return 'algorand';
     case 'UTXO':
       return chain.key === 'btc' ? 'bitcoin' : null;
     default:
@@ -121,6 +127,8 @@ const STRK_FEE_RESERVE = 10n ** 18n;
 const GRAM_FEE_RESERVE = 1_200_000_000n;
 /** …and TRX for its swap's bandwidth and energy. */
 const TRX_FEE_RESERVE = 5_000_000n;
+/** …and ALGO for its group of transactions and a new token. */
+const ALGO_FEE_RESERVE = 500_000n;
 
 interface Pick {
   chainId: number;
@@ -229,6 +237,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const [starknetExecuting, setStarknetExecuting] = useState<RankedRoute | null>(null);
   const [tonExecuting, setTonExecuting] = useState<RankedRoute | null>(null);
   const [tronExecuting, setTronExecuting] = useState<RankedRoute | null>(null);
+  const [algorandExecuting, setAlgorandExecuting] = useState<RankedRoute | null>(null);
   /** Two swaps in a row (USDT to TON, then the coin there), beside the single routes. */
   const [twoStep, setTwoStep] = useState<{ quote: RouteQuote | null; note: string | null }>({ quote: null, note: null });
   const [twoStepOpen, setTwoStepOpen] = useState<RankedRoute | null>(null);
@@ -431,10 +440,11 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
         cancelled = true;
         controller.abort();
       };
-    } else if (fromChain.type === 'TVM') {
+    } else if (fromChain.type === 'TVM' || fromChain.type === 'ALGORAND') {
       if (!fromAddress || !isAddressFor(fromChain, fromAddress)) return;
       const controller = new AbortController();
-      readTronBalance(fromToken.address, fromAddress, controller.signal)
+      const read = fromChain.type === 'TVM' ? readTronBalance : readAlgorandBalance;
+      read(fromToken.address, fromAddress, controller.signal)
         .then((value) => !cancelled && setBalance(value))
         .catch(() => undefined);
       return () => {
@@ -640,7 +650,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
       ((SIGNABLE.includes(route.provider) && request.fromChain.type === 'EVM' && WALLET_CHAINS.includes(request.fromChain.id)) ||
         (STARKNET_SIGNABLE.includes(route.provider) && request.fromChain.type === 'STARKNET') ||
         (TON_SIGNABLE.includes(route.provider) && request.fromChain.type === 'TON') ||
-        (TRON_SIGNABLE.includes(route.provider) && request.fromChain.type === 'TVM'));
+        (TRON_SIGNABLE.includes(route.provider) && request.fromChain.type === 'TVM') ||
+        (ALGORAND_SIGNABLE.includes(route.provider) && request.fromChain.type === 'ALGORAND'));
     // Maya or THORChain from Bitcoin, Dash or Zcash: the user sends to the vault by hand.
     // NEAR Intents and Chainflip: the app gets a one-time deposit address, the user sends to it.
     const depositHere = (route: RankedRoute) => {
@@ -758,6 +769,18 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     if (balance != null && balance < req.amount) return t('not enough {symbol} in the wallet', { symbol: req.fromToken.symbol });
     return null;
   };
+  /** Why a swap within Algorand cannot be signed in OneKey right now; null when it can. */
+  const algorandBlocker = (req: QuoteRequest): string | null => {
+    if (!oneKeyReady) return t('connect OneKey first: Exchange → Connect wallet → OneKey');
+    if (!oneKey.algorandReady) return t('reload the CoinMan tab in OneKey first: signing Algorand needs its new version');
+    const account = oneKey.accounts.algorand;
+    if (!account) return t('get the Algorand address from OneKey first (the link under the address field)');
+    if (req.fromAddress !== account) return t('the Algorand address above is not your OneKey account');
+    if (!req.toAddress) return t('enter the {chain} receiver address', { chain: req.toChain.name });
+    if (req.toAddress !== account) return t('a swap within {chain} is paid to the same account', { chain: req.toChain.name });
+    if (balance != null && balance < req.amount) return t('not enough {symbol} in the wallet', { symbol: req.fromToken.symbol });
+    return null;
+  };
   const memoHint = (chain: BrChain): React.ReactNode =>
     MEMO_NETWORKS.includes(chain.type) ? (
       <span className="br-warn">
@@ -807,7 +830,9 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
             ? balance - GRAM_FEE_RESERVE
             : fromChain.type === 'TVM' && balance > TRX_FEE_RESERVE
               ? balance - TRX_FEE_RESERVE
-              : null;
+              : fromChain.type === 'ALGORAND' && balance > ALGO_FEE_RESERVE
+                ? balance - ALGO_FEE_RESERVE
+                : null;
 
   const twoStepCard = (route: RankedRoute, req: QuoteRequest) => (
     <TwoStepCard route={route} req={req} blocker={twoStepBlocker(route, req)} onStart={() => setTwoStepOpen(route)} />
@@ -1250,6 +1275,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                           ? tonBlocker(request)
                           : request.fromChain.type === 'TVM'
                             ? tronBlocker(request)
+                            : request.fromChain.type === 'ALGORAND'
+                              ? algorandBlocker(request)
                           : viewOnly
                             ? t('This wallet is view only — reconnect it (Exchange → Wallet Connect) to swap')
                             : executionBlocker(route, request, WALLET_CHAINS, balance)
@@ -1261,6 +1288,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                           ? setTonExecuting(route)
                           : request.fromChain.type === 'TVM'
                             ? setTronExecuting(route)
+                            : request.fromChain.type === 'ALGORAND'
+                              ? setAlgorandExecuting(route)
                           : setExecuting(route)
                     }
                   />
@@ -1418,6 +1447,17 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           req={request}
           onClose={(finished) => {
             setStarknetExecuting(null);
+            if (finished) setRefreshTick((n) => n + 1);
+          }}
+        />
+      )}
+
+      {algorandExecuting && request && (
+        <AlgorandPanel
+          route={algorandExecuting}
+          req={request}
+          onClose={(finished) => {
+            setAlgorandExecuting(null);
             if (finished) setRefreshTick((n) => n + 1);
           }}
         />

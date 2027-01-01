@@ -1,3 +1,4 @@
+import { sha512_256 } from '@noble/hashes/sha2';
 import { BrChain, BrToken, ChainType } from './types';
 
 /**
@@ -126,6 +127,19 @@ export const STELLAR_CHAIN: BrChain = {
   explorer: 'https://stellar.expert/explorer/public',
 };
 
+/** Algorand: swapped within itself only, by Haystack Router; no service here takes ALGO to other networks. */
+export const ALGORAND_CHAIN_ID = 30000000000012;
+export const ALGORAND_CHAIN: BrChain = {
+  id: ALGORAND_CHAIN_ID,
+  key: 'algo',
+  name: 'Algorand',
+  type: 'ALGORAND',
+  logo: `${CG_IMAGES}/4380/standard/download.png`,
+  nativeSymbol: 'ALGO',
+  nativeAddress: 'algo',
+  explorer: 'https://allo.info',
+};
+
 /** CRC-16/XMODEM, in the addresses of TON and Stellar. */
 function crc16(bytes: number[]): number {
   let crc = 0;
@@ -177,6 +191,44 @@ export function isStellarAccount(address: string): boolean {
   return crc16(bytes.slice(0, 33)) === bytes[33] + (bytes[34] << 8);
 }
 
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+/** 32 bytes in base32; an address ends with four bytes of their hash, a transaction id does not. */
+export function algorandText(key: Uint8Array, address = true): string {
+  const bytes = address ? [...key, ...sha512_256(key).slice(-4)] : [...key];
+  let out = '';
+  let bits = 0;
+  let count = 0;
+  for (const b of bytes) {
+    bits = ((bits << 8) | b) & 0xffff;
+    count += 8;
+    while (count >= 5) {
+      count -= 5;
+      out += BASE32[(bits >> count) & 31];
+    }
+  }
+  return count ? out + BASE32[(bits << (5 - count)) & 31] : out;
+}
+
+/** The key of an Algorand address, or null when it is not one: the checksum catches typos. */
+export function algorandBytes(address: string): Uint8Array | null {
+  const value = address.trim();
+  if (!/^[A-Z2-7]{58}$/.test(value)) return null;
+  const bytes: number[] = [];
+  let bits = 0;
+  let count = 0;
+  for (const c of value) {
+    bits = ((bits << 5) | BASE32.indexOf(c)) & 0xfff;
+    count += 5;
+    if (count >= 8) {
+      count -= 8;
+      bytes.push((bits >> count) & 0xff);
+    }
+  }
+  const key = Uint8Array.from(bytes.slice(0, 32));
+  return algorandText(key) === value ? key : null;
+}
+
 /** A bech32 address (Cardano, Cosmos) with its checksum right. */
 export function isBech32(address: string, prefix: string): boolean {
   const value = address.trim();
@@ -196,12 +248,12 @@ export function isBech32(address: string, prefix: string): boolean {
 }
 
 /** Networks with their own short token list, kept here. */
-const OWN_CHAINS: BrChain[] = [STARKNET_CHAIN, TON_CHAIN, APTOS_CHAIN, STELLAR_CHAIN];
+const OWN_CHAINS: BrChain[] = [STARKNET_CHAIN, TON_CHAIN, APTOS_CHAIN, STELLAR_CHAIN, ALGORAND_CHAIN];
 
 export const isExtraChain = (chainId: number) => Boolean(extraOf(chainId)) || OWN_CHAINS.some((c) => c.id === chainId);
 
 /** Shown first, in this order; the rest follow by name. */
-const POPULAR = [1, 42161, 8453, 56, 10, 137, 43114, 728126428, 1151111081099710, 20000000000001, DASH_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID, TON_CHAIN_ID, CARDANO_CHAIN_ID, STELLAR_CHAIN_ID, APTOS_CHAIN_ID, COSMOS_CHAIN_ID];
+const POPULAR = [1, 42161, 8453, 56, 10, 137, 43114, 728126428, 1151111081099710, 20000000000001, DASH_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID, TON_CHAIN_ID, CARDANO_CHAIN_ID, STELLAR_CHAIN_ID, APTOS_CHAIN_ID, COSMOS_CHAIN_ID, ALGORAND_CHAIN_ID];
 
 let chainsCache: { at: number; promise: Promise<BrChain[]> } | null = null;
 /** The last list LI.FI returned (or the one saved by a previous run): used while LI.FI is down. */
@@ -514,6 +566,15 @@ const STELLAR_TOKENS: ListedToken[] = [
   ['USDC', 'USD Coin', 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN', 7, 'usd-coin', `${CG_IMAGES}/6319/standard/usdc.png`],
 ];
 
+/** A token of Algorand is a number; these are Circle's and Tether's own, and Algomint's BTC and ETH. */
+const ALGORAND_TOKENS: ListedToken[] = [
+  ['ALGO', 'Algorand', 'algo', 6, 'algorand', `${CG_IMAGES}/4380/standard/download.png`],
+  ['USDC', 'USD Coin', '31566704', 6, 'usd-coin', `${CG_IMAGES}/6319/standard/usdc.png`],
+  ['USDT', 'Tether USD', '312769', 6, 'tether', `${CG_IMAGES}/325/standard/Tether.png`],
+  ['goBTC', 'goBTC (Algomint)', '386192725', 8, 'bitcoin', `${CG_IMAGES}/1/standard/bitcoin.png`],
+  ['goETH', 'goETH (Algomint)', '386195940', 8, 'ethereum', `${CG_IMAGES}/279/standard/ethereum.png`],
+];
+
 const STONFI_API = 'https://api.ston.fi/v1';
 
 /**
@@ -595,6 +656,7 @@ const OWN_TOKENS: Record<number, () => Promise<BrToken[]>> = {
   [TON_CHAIN_ID]: tonTokens,
   [APTOS_CHAIN_ID]: () => listedTokens(APTOS_CHAIN, APTOS_TOKENS),
   [STELLAR_CHAIN_ID]: () => listedTokens(STELLAR_CHAIN, STELLAR_TOKENS),
+  [ALGORAND_CHAIN_ID]: () => listedTokens(ALGORAND_CHAIN, ALGORAND_TOKENS),
 };
 
 export function fetchTokens(chainId: number): Promise<BrToken[]> {

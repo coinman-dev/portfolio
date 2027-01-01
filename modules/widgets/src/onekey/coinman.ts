@@ -11,12 +11,14 @@ import {
   STARKNET_NAMESPACE,
   TON_SEND_METHOD,
   TRON_SIGN_METHOD,
+  ALGORAND_SIGN_METHOD,
   pageLink,
   pairingCode,
   pairingTopic,
   starknetFromAccount,
   type InvokeParams,
   type SendTonParams,
+  type SignAlgorandParams,
   type SignTronParams,
   type SignedTron,
   type TonMessage,
@@ -56,6 +58,8 @@ export interface OneKeyStatus {
   tonReady: boolean;
   /** …and a Tron one. */
   tronReady: boolean;
+  /** …and an Algorand group. */
+  algorandReady: boolean;
   /** Per network: use the OneKey address in the app (default) or not. */
   use: Partial<Record<AccountNetwork, boolean>>;
 }
@@ -130,6 +134,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     networksReady: false,
     tonReady: false,
     tronReady: false,
+    algorandReady: false,
     use: { ...(saved?.use ?? {}) },
   };
   let networksAsked: Promise<void> | null = null;
@@ -169,6 +174,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
       networksReady,
       tonReady: !!session.namespaces?.coinman?.methods?.includes(TON_SEND_METHOD),
       tronReady: !!session.namespaces?.coinman?.methods?.includes(TRON_SIGN_METHOD),
+      algorandReady: !!session.namespaces?.coinman?.methods?.includes(ALGORAND_SIGN_METHOD),
     });
     save();
     if (networksReady && status.available === null) void refreshNetworks();
@@ -188,6 +194,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
       networksReady: false,
       tonReady: false,
       tronReady: false,
+      algorandReady: false,
       use: {},
     });
   }
@@ -430,6 +437,17 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     return result;
   }
 
+  /** Asks OneKey to sign the `account`'s transactions of an Algorand group; sending it is up to the caller. */
+  async function signAlgorand(account: string, transactions: SignAlgorandParams['transactions']): Promise<Array<string | null>> {
+    if (!status.algorandReady) {
+      throw new Error('The CoinMan page in OneKey is an older version: reload it in OneKey (or open the link again).');
+    }
+    const params: SignAlgorandParams = { account, transactions };
+    const result = await request<Array<string | null>>(ALGORAND_SIGN_METHOD, params, COINMAN_CHAIN);
+    if (!Array.isArray(result) || result.length !== transactions.length) throw new Error('OneKey returned no signature.');
+    return result;
+  }
+
   /** Asks the page which networks OneKey offers and the addresses it already gave. */
   function refreshNetworks(): Promise<void> {
     networksAsked ??= (async () => {
@@ -493,6 +511,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
       networksReady: false,
       tonReady: false,
       tronReady: false,
+      algorandReady: false,
       use: {},
     });
   }
@@ -514,6 +533,7 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     invoke,
     sendTon,
     signTron,
+    signAlgorand,
     refreshNetworks,
     connectNetwork,
     setUse,

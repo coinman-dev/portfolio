@@ -5,7 +5,7 @@ import { formatAmount, shortAddress } from './format';
 import { intlLocale, useT } from './i18n';
 import { thorlikeConfig } from './providers/thorlike';
 import { TRON_CHAIN_ID } from './providers/sunswap';
-import { APTOS_CHAIN_ID, CARDANO_CHAIN_ID, STELLAR_CHAIN_ID, TON_CHAIN_ID } from './catalog';
+import { ALGORAND_CHAIN_ID, APTOS_CHAIN_ID, CARDANO_CHAIN_ID, STELLAR_CHAIN_ID, TON_CHAIN_ID } from './catalog';
 import { layerZeroScanUrl } from './providers/tenet';
 import { chainflipScanUrl } from './providers/chainflip';
 
@@ -44,6 +44,7 @@ function explorerUrl(record: SwapRecord, tx: SwapRecord['txs'][number]): string 
   }
   const address = tx.step === 'deposit';
   if (record.from.chainId === TRON_CHAIN_ID) return `https://tronscan.org/#/${address ? 'address' : 'transaction'}/${tx.hash}`;
+  if (record.from.chainId === ALGORAND_CHAIN_ID) return `${record.explorer}/${address ? 'account' : 'tx'}/${tx.hash}`;
   if (record.from.chainId === APTOS_CHAIN_ID) {
     return `${record.explorer}/${address ? 'account' : 'txn'}/${tx.hash}?network=mainnet`;
   }

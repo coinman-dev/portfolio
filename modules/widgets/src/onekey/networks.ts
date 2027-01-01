@@ -1,4 +1,4 @@
-import type { OneKeyNetwork, SignedTron, SignTronParams, TonMessage } from './protocol';
+import type { OneKeyNetwork, SignAlgorandParams, SignedTron, SignTronParams, TonMessage } from './protocol';
 
 /**
  * The page's adapters for OneKey's other providers (`window.$onekey.*`): how
@@ -151,6 +151,19 @@ export async function tronSign(root: any, transaction: SignTronParams['transacti
   const signature = Array.isArray(signed?.signature) ? signed.signature[0] : signed?.signature;
   if (typeof signature !== 'string' || !signature) throw new Error('OneKey returned no signature.');
   return { signature, txID: signed.txID, rawDataHex: signed.raw_data_hex };
+}
+
+/**
+ * Asks OneKey to sign the account's transactions of an Algorand group (ARC-1: an
+ * empty `signers` marks one that is only shown). Nothing is sent from here.
+ */
+export async function algorandSign(root: any, transactions: SignAlgorandParams['transactions']): Promise<Array<string | null>> {
+  const reply = await root.algorand.request({
+    method: 'algo_signTxn',
+    params: [transactions.map(({ txn, sign }) => (sign ? { txn } : { txn, signers: [] }))],
+  });
+  if (!Array.isArray(reply) || reply.length !== transactions.length) throw new Error('OneKey returned no signature.');
+  return reply.map((item) => (typeof item === 'string' && item ? item : null));
 }
 
 export const NETWORK_ADAPTERS: Record<OneKeyNetwork, NetworkAdapter> = {

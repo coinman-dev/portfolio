@@ -77,7 +77,7 @@ export function sameAddress(chain: BrChain, a: string, b: string): boolean {
 }
 
 /** Networks missing from LI.FI's list that only a few services know. */
-const RARE: ChainType[] = ['STARKNET', 'TON', 'CARDANO', 'APTOS', 'STELLAR', 'COSMOS'];
+const RARE: ChainType[] = ['STARKNET', 'TON', 'CARDANO', 'APTOS', 'STELLAR', 'COSMOS', 'ALGORAND'];
 
 /**
  * For services that do not know these networks: a plain "not supported"

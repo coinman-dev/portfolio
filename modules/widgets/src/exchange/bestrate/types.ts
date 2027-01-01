@@ -1,5 +1,5 @@
 /** LI.FI's chain families, plus the networks it lacks (from XRPL on); every other service is mapped onto these ids. */
-export type ChainType = 'EVM' | 'SVM' | 'UTXO' | 'MVM' | 'TVM' | 'XRPL' | 'STARKNET' | 'TON' | 'CARDANO' | 'APTOS' | 'STELLAR' | 'COSMOS';
+export type ChainType = 'EVM' | 'SVM' | 'UTXO' | 'MVM' | 'TVM' | 'XRPL' | 'STARKNET' | 'TON' | 'CARDANO' | 'APTOS' | 'STELLAR' | 'COSMOS' | 'ALGORAND';
 
 export interface BrChain {
   /** LI.FI chain id — the one id the whole comparison uses. */
@@ -52,7 +52,7 @@ export interface QuoteRequest {
   privateSwap?: boolean;
 }
 
-export type ProviderId = 'lifi' | 'jumper' | 'socket' | 'relay' | 'kyberswap' | 'cow' | 'debridge' | 'near' | 'maya' | 'thorchain' | 'across' | 'velora' | 'sushi' | 'jupiter' | 'cetus' | 'mayan' | 'layerswap' | 'rhino' | 'avnu' | 'fibrous' | 'ekubo' | 'stonfi' | 'swapcoffee' | 'dedust' | 'tenet' | 'chainflip' | 'sunswap';
+export type ProviderId = 'lifi' | 'jumper' | 'socket' | 'relay' | 'kyberswap' | 'cow' | 'debridge' | 'near' | 'maya' | 'thorchain' | 'across' | 'velora' | 'sushi' | 'jupiter' | 'cetus' | 'mayan' | 'layerswap' | 'rhino' | 'avnu' | 'fibrous' | 'ekubo' | 'stonfi' | 'swapcoffee' | 'dedust' | 'tenet' | 'chainflip' | 'sunswap' | 'haystack';
 
 /** 3 — long-running, heavily used; 2 — established but newer or thinner; 1 — unknown. */
 export type Reliability = 1 | 2 | 3;

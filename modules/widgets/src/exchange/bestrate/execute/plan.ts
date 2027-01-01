@@ -33,6 +33,8 @@ export type StatusRef =
   | { kind: 'chainflip'; channel: string }
   /** A swap within Tron signed in OneKey, followed by its transaction. */
   | { kind: 'tron' }
+  /** A swap within Algorand signed in OneKey; after round `lastValid` the network no longer takes it. */
+  | { kind: 'algorand'; lastValid: number }
   /** A swap within TON signed in OneKey, followed by the hash of the signed message. */
   | { kind: 'ton'; account: string; toWallet: string | null; min: string };
 

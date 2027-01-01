@@ -671,6 +671,29 @@ export const RU: Record<string, string> = {
   'swaps within TON only': 'только обмены внутри TON',
   // SunSwap (Tron)
   'swaps within Tron only': 'только обмены внутри Tron',
+  // Haystack (Algorand)
+  'swaps within Algorand only': 'только обмены внутри Algorand',
+  '0.10%, read from each quote; within Algorand only — swap here through OneKey':
+    '0,10%, по каждой котировке; только внутри Algorand — обмен здесь через OneKey',
+  'of the router, already taken off; the pool fees are in the price too':
+    'роутера, уже вычтена; комиссии пулов тоже в цене',
+  'this route needs the account to join an application first': 'для этого маршрута счёт должен сначала подключиться к приложению',
+  'the Algorand node does not answer now ({status})': 'узел Algorand сейчас не отвечает ({status})',
+  'The router asks for something else than the swap ({what}). Nothing is signed.':
+    'Роутер просит не то, что нужно для обмена ({what}). Ничего не подписано.',
+  'this Algorand account is signed by another key: OneKey cannot sign for it here':
+    'этот счёт Algorand подписывается другим ключом: здесь OneKey за него не подпишет',
+  'the Algorand network did not take the transaction: {reason}': 'сеть Algorand не приняла транзакцию: {reason}',
+  'reload the CoinMan tab in OneKey first: signing Algorand needs its new version':
+    'сначала обновите вкладку CoinMan в OneKey: для подписи Algorand нужна её новая версия',
+  'get the Algorand address from OneKey first (the link under the address field)':
+    'сначала получите адрес Algorand из OneKey (ссылка под полем адреса)',
+  'the Algorand address above is not your OneKey account': 'адрес Algorand выше — не ваш счёт OneKey',
+  "Haystack Router's application": 'приложение Haystack Router',
+  '{symbol} is new to this account: it is added in the same signature, and 0.1 ALGO stays locked for it':
+    '{symbol} для этого счёта новый: он добавится вместе с обменом, и за него останутся закреплены 0,1 ALGO',
+  'Sent. Waiting for the Algorand network… You can close this window; the history follows it.':
+    'Отправлено. Жду сеть Algorand… Окно можно закрыть, история проследит сама.',
   'none (pool fees are in the price); within Tron only — swap here through OneKey':
     'нет (комиссии пулов уже в цене); только внутри Tron — обмен здесь через OneKey',
   'none of its own; the pool fee is in the price': 'своей нет; комиссия пула уже в цене',

@@ -1,6 +1,7 @@
 import type SignClient from '@walletconnect/sign-client';
 import type { SessionTypes, SignClientTypes } from '@walletconnect/types';
 import {
+  ALGORAND_SIGN_METHOD,
   COINMAN_ACCOUNT,
   COINMAN_CHAIN,
   COINMAN_METHODS,
@@ -22,11 +23,12 @@ import {
   starknetFromAccount,
   type InvokeParams,
   type SendTonParams,
+  type SignAlgorandParams,
   type SignTronParams,
   type SignedTron,
   type SignTypedDataParams,
 } from './protocol';
-import { NETWORK_ADAPTERS, tonSend, tronHex, tronSign } from './networks';
+import { NETWORK_ADAPTERS, algorandSign, tonSend, tronHex, tronSign } from './networks';
 
 /**
  * The page's side of the OneKey link (protocol.ts): the wallet end of the
@@ -222,6 +224,29 @@ export function startRelayWallet({ client, starknet, oneKey = () => null, memory
     return signed;
   }
 
+  /** An Algorand group for OneKey to show and sign the account's part of. */
+  async function signAlgorand(params: SignAlgorandParams): Promise<Array<string | null>> {
+    const list = params?.transactions;
+    const valid =
+      Array.isArray(list) &&
+      list.length > 0 &&
+      list.length <= 16 &&
+      list.every((t) => /^[A-Za-z0-9+/]+=*$/.test(String(t?.txn)) && typeof t.sign === 'boolean') &&
+      list.some((t) => t.sign);
+    if (!valid) throw Object.assign(new Error('Not a valid Algorand transaction'), { code: -32602 });
+    const root = oneKey();
+    if (!NETWORK_ADAPTERS.algorand.available(root)) throw Object.assign(new Error('OneKey does not offer Algorand here.'), { code: 5100 });
+    const now = await NETWORK_ADAPTERS.algorand.silent!(root).catch(() => '');
+    if (!now) throw Object.assign(new Error('OneKey no longer gives this page the Algorand account. Get the Algorand address again.'), { code: 4100 });
+    if (now !== params.account) {
+      remember('algorand', now);
+      throw Object.assign(new Error(`OneKey is on another Algorand account (${short(now)}), not ${short(params.account)}.`), { code: 4100 });
+    }
+    const signed = await algorandSign(root, list);
+    screen.log('Algorand transaction signed');
+    return signed;
+  }
+
   /** Sessions made before a namespace or method was added get it. */
   async function addCoinmanNamespace(): Promise<void> {
     for (const session of sessions()) {
@@ -382,6 +407,8 @@ export function startRelayWallet({ client, starknet, oneKey = () => null, memory
           result = await sendTon(args as SendTonParams);
         } else if (method === TRON_SIGN_METHOD) {
           result = await signTron(args as SignTronParams);
+        } else if (method === ALGORAND_SIGN_METHOD) {
+          result = await signAlgorand(args as SignAlgorandParams);
         } else {
           throw Object.assign(new Error(`${method} is not offered here`), { code: 4200 });
         }

@@ -5,6 +5,7 @@ import { nearStatus } from '../providers/near';
 import { chainflipStatus } from '../providers/chainflip';
 import { tonTxState } from './ton';
 import { tronTxState } from './tron';
+import { algorandTxState } from './algorand';
 import { tr } from '../i18n';
 
 export type DeliveryState = 'pending' | 'done' | 'refunded' | 'failed';
@@ -86,6 +87,8 @@ async function checkOnce(ref: StatusRef, hash: string, signal: AbortSignal): Pro
     }
     case 'tron':
       return tronTxState(hash, signal);
+    case 'algorand':
+      return algorandTxState(hash, ref.lastValid, signal);
     case 'ton':
       return tonTxState(hash, ref, signal);
     case 'chainflip':

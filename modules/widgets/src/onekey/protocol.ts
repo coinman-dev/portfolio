@@ -109,7 +109,9 @@ export const COINMAN_ACCOUNT = `${COINMAN_CHAIN}:page`;
 export const TON_SEND_METHOD = 'coinman_sendTon';
 /** Signs a Tron transaction; CoinMan sends it. */
 export const TRON_SIGN_METHOD = 'coinman_signTron';
-export const COINMAN_METHODS = ['coinman_networks', 'coinman_connectNetwork', TON_SEND_METHOD, TRON_SIGN_METHOD];
+/** Signs the account's transactions in an Algorand group; CoinMan sends it. */
+export const ALGORAND_SIGN_METHOD = 'coinman_signAlgorand';
+export const COINMAN_METHODS = ['coinman_networks', 'coinman_connectNetwork', TON_SEND_METHOD, TRON_SIGN_METHOD, ALGORAND_SIGN_METHOD];
 export const COINMAN_EVENTS = ['coinman_accountChanged'];
 export const COINMAN_NAMESPACE = {
   chains: [COINMAN_CHAIN],
@@ -178,6 +180,12 @@ export interface SignedTron {
   signature: string;
   txID?: string;
   rawDataHex?: string;
+}
+
+/** `coinman_signAlgorand` params: a whole group in order, base64; `sign` marks the account's own. */
+export interface SignAlgorandParams {
+  account: string;
+  transactions: Array<{ txn: string; sign: boolean }>;
 }
 
 /** `coinman_networks` answer: what OneKey offers here and the accounts already given. */
