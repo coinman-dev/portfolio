@@ -106,10 +106,23 @@ Object.assign(window.$onekey, {
   // Like OneKey 6.8.0: the legacy connect() fails, request({method:'connect'}) gives the list.
   algorand: {
     async connect() { throw new Error('Method not supported.'); },
-    async request({ method }) {
-      const A = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    async request({ method, params }) {
+      const m = window.__mock;
+      const A = m.algo || 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
       if (method === 'connect') return netCall('algorand', [A]);
-      if (method === 'accounts') return window.__mock.net.includes('algorand') ? [A] : [];
+      if (method === 'accounts') return m.algo || m.net.includes('algorand') ? [A] : [];
+      // ARC-1: null for a transaction with `signers`, else the signed one. Nothing is sent anywhere.
+      if (method === 'algo_signTxn') {
+        const list = params[0];
+        (m.algoSigned ||= []).push(JSON.parse(JSON.stringify(list)));
+        if (m.rejectNext) { m.rejectNext = false; throw Object.assign(new Error('User rejected the request.'), { code: 4001 }); }
+        return list.map((t) => {
+          if (Array.isArray(t.signers)) return null;
+          const raw = [...atob(t.txn)].map((c) => c.charCodeAt(0));
+          if (m.algoOther) raw[raw.length - 1] ^= 1;
+          return btoa(String.fromCharCode(0x82, 0xa3, 0x73, 0x69, 0x67, 0xc4, 64, ...Array(64).fill(7), 0xa3, 0x74, 0x78, 0x6e, ...raw));
+        });
+      }
       throw new Error('Method not supported.');
     },
   },

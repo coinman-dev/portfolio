@@ -10,6 +10,7 @@ Tauri, OneKey or Dash Core, and drive Best Rate and the wallet windows.
     ./node_modules/.bin/electron fib-e2e.js      # Fibrous / Ekubo
     ./node_modules/.bin/electron ton-e2e.js      # TON routes, links, Relay key
     ./node_modules/.bin/electron tonsign-e2e.js  # TON swaps signed in OneKey, tampered answers
+    ./node_modules/.bin/electron algosign-e2e.js # Algorand swaps (Haystack) signed in OneKey, tampered groups
     ./node_modules/.bin/electron tronsign-e2e.js # Tron swaps (SunSwap) signed in OneKey, tampered answers
     ./node_modules/.bin/electron tenet-e2e.js    # USDT between networks (Tenet, USDT0)
     ./node_modules/.bin/electron twostep-e2e.js  # large USDT → GRAM in two steps, both wallets
