@@ -4,7 +4,7 @@ import { ExchangeMountOptions } from '../../types';
 import { getWalletStatus, subscribeWalletStatus, wagmiConfig } from '../../wallet/wallet';
 import { openExternal } from '../../earn/openExternal';
 import { diag } from '../../diag';
-import { BrChain, BrToken, ProviderId, QuoteRequest, RouteQuote } from './types';
+import { BrChain, ChainType, BrToken, ProviderId, QuoteRequest, RouteQuote } from './types';
 import { chainsAreFallback, fetchChains, fetchToken, fetchTokens, isNative, seedChains } from './catalog';
 import {
   CLOSE_PCT,
@@ -95,6 +95,14 @@ function oneKeyNetworkOf(chain: BrChain): AccountNetwork | null {
       return 'sui';
     case 'TON':
       return 'ton';
+    case 'CARDANO':
+      return 'cardano';
+    case 'APTOS':
+      return 'aptos';
+    case 'STELLAR':
+      return 'stellar';
+    case 'COSMOS':
+      return 'cosmos';
     case 'UTXO':
       return chain.key === 'btc' ? 'bitcoin' : null;
     default:
@@ -135,6 +143,10 @@ interface BestRateSettings {
 
 const DEFAULT_FROM: Pick = { chainId: 1, token: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48' };
 const DEFAULT_TO: Pick = { chainId: 42161, token: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831' };
+/** Networks no wallet here signs for: their coins go to a deposit address. */
+const SENT_BY_HAND: ChainType[] = ['UTXO', 'XRPL', 'CARDANO', 'APTOS', 'STELLAR', 'COSMOS'];
+/** Exchanges share one address on these and tell deposits apart by a memo or tag. */
+const MEMO_NETWORKS: ChainType[] = ['TON', 'XRPL', 'STELLAR', 'COSMOS'];
 const SLIPPAGES = [10, 25, 50, 100];
 const FEE_CAPS = [0, 0.05, 0.1, FEE_CAP_PCT];
 const SEARCH_DELAY_MS = 700;
@@ -435,10 +447,10 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const toAddress = customReceiver ? receiverText.trim() || undefined : addressOf(toChain);
   const receiverInvalid = customReceiver && !!toChain && receiverText.trim() !== '' && !isAddressFor(toChain, receiverText);
   // One address field per non-EVM chain in use (Bitcoin and Dash need their own).
-  // Coins sent by hand (UTXO, XRP) need none on the sending side: Maya and
-  // THORChain refund to the address the deposit came from, and NEAR, signed
-  // on its own site, asks there.
-  const sentByHand = fromChain?.type === 'UTXO' || fromChain?.type === 'XRPL';
+  // Coins sent by hand need none on the sending side: Maya and THORChain refund
+  // to the address the deposit came from, NEAR and Chainflip ask for the refund
+  // address in the deposit window.
+  const sentByHand = !!fromChain && SENT_BY_HAND.includes(fromChain.type);
   const addressChains = [sentByHand ? undefined : fromChain, customReceiver ? undefined : toChain]
     .filter((c): c is BrChain => !!c && c.type !== 'EVM')
     .filter((c, i, list) => list.findIndex((o) => addressKey(o) === addressKey(c)) === i);
@@ -612,10 +624,9 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
         (STARKNET_SIGNABLE.includes(route.provider) && request.fromChain.type === 'STARKNET') ||
         (TON_SIGNABLE.includes(route.provider) && request.fromChain.type === 'TON'));
     // Maya or THORChain from Bitcoin, Dash or Zcash: the user sends to the vault by hand.
-    // A private NEAR route or Chainflip: the app gets a one-time deposit address, the user sends to it.
+    // NEAR Intents and Chainflip: the app gets a one-time deposit address, the user sends to it.
     const depositHere = (route: RankedRoute) => {
-      if (route.provider === 'near' && route.private) return !route.estimateOnly;
-      if (route.provider === 'chainflip') return true;
+      if (route.provider === 'near' || route.provider === 'chainflip') return true;
       const cfg = thorlikeConfig(route.provider);
       return !!cfg && isDepositChain(cfg, request.fromChain);
     };
@@ -717,9 +728,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     if (balance != null && balance < req.amount) return t('not enough {symbol} in the wallet', { symbol: req.fromToken.symbol });
     return null;
   };
-  /** Exchanges share one address on these networks and tell deposits apart by a memo or tag. */
   const memoHint = (chain: BrChain): React.ReactNode =>
-    chain.type === 'TON' || chain.type === 'XRPL' ? (
+    MEMO_NETWORKS.includes(chain.type) ? (
       <span className="br-warn">
         {t('Not for exchange deposits: on {chain} they need a memo or tag, and a swap cannot add one. Use a wallet of your own.', {
           chain: chain.name,

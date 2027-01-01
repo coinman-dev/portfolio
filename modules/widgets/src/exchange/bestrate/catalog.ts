@@ -41,6 +41,8 @@ export const LTC_CHAIN_ID = 30000000000002;
 export const DOGE_CHAIN_ID = 30000000000003;
 export const BCH_CHAIN_ID = 30000000000004;
 export const XRP_CHAIN_ID = 30000000000005;
+export const CARDANO_CHAIN_ID = 30000000000008;
+export const COSMOS_CHAIN_ID = 30000000000011;
 
 const CG_IMAGES = 'https://assets.coingecko.com/coins/images';
 const EXTRA_COINS: ExtraCoin[] = [
@@ -50,9 +52,11 @@ const EXTRA_COINS: ExtraCoin[] = [
   extraCoin(BCH_CHAIN_ID, 'bch', 'Bitcoin Cash', 'BCH', `${CG_IMAGES}/780/standard/bitcoin-cash-circle.png`, 'https://bch.loping.net', 'bitcoin-cash'),
   // XRP has 6 decimals (drops) and its own address family.
   extraCoin(XRP_CHAIN_ID, 'xrp', 'XRP Ledger', 'XRP', `${CG_IMAGES}/44/standard/xrp-symbol-white-128.png`, 'https://xrpscan.com', 'ripple', 'XRPL', 6),
+  extraCoin(CARDANO_CHAIN_ID, 'ada', 'Cardano', 'ADA', `${CG_IMAGES}/975/standard/cardano.png`, 'https://cardanoscan.io', 'cardano', 'CARDANO', 6),
+  extraCoin(COSMOS_CHAIN_ID, 'atom', 'Cosmos Hub', 'ATOM', `${CG_IMAGES}/1481/standard/cosmos_hub.png`, 'https://www.mintscan.io/cosmos', 'cosmos', 'COSMOS', 6),
 ];
 const extraOf = (chainId: number) => EXTRA_COINS.find((coin) => coin.chain.id === chainId);
-/** Dash, Litecoin, Dogecoin, Bitcoin Cash, XRP: networks LI.FI does not list. */
+/** Dash, Litecoin, Dogecoin, Bitcoin Cash, XRP, Cardano, Cosmos: networks LI.FI does not list. */
 export const extraChain = (chainId: number): BrChain | undefined => extraOf(chainId)?.chain;
 
 /**
@@ -94,7 +98,36 @@ export const TON_CHAIN: BrChain = {
   explorer: 'https://tonviewer.com',
 };
 
-function tonCrc16(bytes: number[]): number {
+/**
+ * Aptos and Stellar: a coin and two or three well-known tokens each, swapped by
+ * NEAR Intents. (LI.FI added Stellar in September 2026, but only through NEAR
+ * Intents or with two fees of 0.25%, so it is not asked.)
+ */
+export const APTOS_CHAIN_ID = 30000000000009;
+export const APTOS_CHAIN: BrChain = {
+  id: APTOS_CHAIN_ID,
+  key: 'aptos',
+  name: 'Aptos',
+  type: 'APTOS',
+  logo: `${CG_IMAGES}/26455/standard/aptos_round.png`,
+  nativeSymbol: 'APT',
+  nativeAddress: 'apt',
+  explorer: 'https://explorer.aptoslabs.com',
+};
+export const STELLAR_CHAIN_ID = 30000000000010;
+export const STELLAR_CHAIN: BrChain = {
+  id: STELLAR_CHAIN_ID,
+  key: 'stellar',
+  name: 'Stellar',
+  type: 'STELLAR',
+  logo: `${CG_IMAGES}/100/standard/fmpFRHHQ_400x400.jpg`,
+  nativeSymbol: 'XLM',
+  nativeAddress: 'xlm',
+  explorer: 'https://stellar.expert/explorer/public',
+};
+
+/** CRC-16/XMODEM, in the addresses of TON and Stellar. */
+function crc16(bytes: number[]): number {
   let crc = 0;
   for (const b of bytes) {
     crc ^= b << 8;
@@ -121,16 +154,54 @@ export function tonAccount(address: string): string | null {
   }
   if (bin.length !== 36) return null;
   const bytes = Array.from(bin, (c) => c.charCodeAt(0));
-  if (tonCrc16(bytes.slice(0, 34)) !== (bytes[34] << 8) + bytes[35]) return null;
+  if (crc16(bytes.slice(0, 34)) !== (bytes[34] << 8) + bytes[35]) return null;
   const workchain = bytes[1] === 0xff ? -1 : bytes[1];
   return `${workchain}:${bytes.slice(2, 34).map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-export const isExtraChain = (chainId: number) =>
-  Boolean(extraOf(chainId)) || chainId === STARKNET_CHAIN_ID || chainId === TON_CHAIN_ID;
+/** A Stellar account (G…): base32 of a version byte, the key and a checksum, which catches typos. */
+export function isStellarAccount(address: string): boolean {
+  const value = address.trim();
+  if (!/^G[A-Z2-7]{55}$/.test(value)) return false;
+  const bytes: number[] = [];
+  let bits = 0;
+  let count = 0;
+  for (const c of value) {
+    bits = ((bits << 5) | 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c)) & 0xfff;
+    count += 5;
+    if (count >= 8) {
+      count -= 8;
+      bytes.push((bits >> count) & 0xff);
+    }
+  }
+  return crc16(bytes.slice(0, 33)) === bytes[33] + (bytes[34] << 8);
+}
+
+/** A bech32 address (Cardano, Cosmos) with its checksum right. */
+export function isBech32(address: string, prefix: string): boolean {
+  const value = address.trim();
+  if (!value.startsWith(`${prefix}1`)) return false;
+  const data = [...value.slice(prefix.length + 1)].map((c) => 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'.indexOf(c));
+  if (data.length < 8 || data.includes(-1)) return false;
+  const codes = [...prefix].map((c) => c.charCodeAt(0));
+  let check = 1;
+  for (const v of [...codes.map((c) => c >> 5), 0, ...codes.map((c) => c & 31), ...data]) {
+    const top = check >>> 25;
+    check = ((check & 0x1ffffff) << 5) ^ v;
+    [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3].forEach((g, i) => {
+      if ((top >> i) & 1) check ^= g;
+    });
+  }
+  return check === 1;
+}
+
+/** Networks with their own short token list, kept here. */
+const OWN_CHAINS: BrChain[] = [STARKNET_CHAIN, TON_CHAIN, APTOS_CHAIN, STELLAR_CHAIN];
+
+export const isExtraChain = (chainId: number) => Boolean(extraOf(chainId)) || OWN_CHAINS.some((c) => c.id === chainId);
 
 /** Shown first, in this order; the rest follow by name. */
-const POPULAR = [1, 42161, 8453, 56, 10, 137, 43114, 728126428, 1151111081099710, 20000000000001, DASH_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID, TON_CHAIN_ID];
+const POPULAR = [1, 42161, 8453, 56, 10, 137, 43114, 728126428, 1151111081099710, 20000000000001, DASH_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID, TON_CHAIN_ID, CARDANO_CHAIN_ID, STELLAR_CHAIN_ID, APTOS_CHAIN_ID, COSMOS_CHAIN_ID];
 
 let chainsCache: { at: number; promise: Promise<BrChain[]> } | null = null;
 /** The last list LI.FI returned (or the one saved by a previous run): used while LI.FI is down. */
@@ -189,8 +260,7 @@ export function fetchChains(): Promise<BrChain[]> {
           explorer: String(c.metamask?.blockExplorerUrls?.[0] ?? '').replace(/\/+$/, '') || undefined,
         }));
       for (const coin of EXTRA_COINS) if (!chains.some((c) => c.id === coin.chain.id)) chains.push(coin.chain);
-      if (!chains.some((c) => c.id === STARKNET_CHAIN_ID)) chains.push(STARKNET_CHAIN);
-      if (!chains.some((c) => c.id === TON_CHAIN_ID)) chains.push(TON_CHAIN);
+      for (const own of OWN_CHAINS) if (!chains.some((c) => c.id === own.id)) chains.push(own);
       const rank = (id: number) => {
         const i = POPULAR.indexOf(id);
         return i === -1 ? POPULAR.length : i;
@@ -321,11 +391,19 @@ async function confirmByCoinGecko(tokens: BrToken[], chain?: BrChain): Promise<B
   );
 }
 
-/** USD price from CoinGecko; DASH falls back to Maya's pool price. */
+/** USD price from CoinGecko, else (it limits requests) from DefiLlama; DASH falls back to Maya's pool price. */
 async function extraPrice(coin: ExtraCoin): Promise<number> {
   try {
     const res = await fetch(`${COINGECKO_API}/simple/price?ids=${coin.coingeckoId}&vs_currencies=usd`);
     const price = Number((await res.json())?.[coin.coingeckoId]?.usd);
+    if (price > 0) return price;
+  } catch {
+    /* fall through */
+  }
+  try {
+    const id = `coingecko:${coin.coingeckoId}`;
+    const res = await fetch(`https://coins.llama.fi/prices/current/${id}`, { signal: AbortSignal.timeout(10_000) });
+    const price = Number((await res.json())?.coins?.[id]?.price);
     if (price > 0) return price;
   } catch {
     /* fall through */
@@ -415,10 +493,25 @@ async function starknetTokens(): Promise<BrToken[]> {
   return sortTokens(tokens, STARKNET_CHAIN);
 }
 
+type ListedToken = [symbol: string, name: string, address: string, decimals: number, coingeckoId: string, logo: string];
+
 /** The TON coins the services here bridge (USDT is the jetton NEAR Intents, Rhino.fi and Layerswap list); other jettons come from STON.fi. */
-const TON_TOKENS: Array<[symbol: string, name: string, address: string, decimals: number, coingeckoId: string, logo: string]> = [
+const TON_TOKENS: ListedToken[] = [
   ['GRAM', 'Gram (formerly Toncoin, TON)', 'ton', 9, 'the-open-network', `${CG_IMAGES}/17980/standard/ton_symbol.png`],
   ['USDT', 'Tether USD', 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs', 6, 'tether', `${CG_IMAGES}/325/standard/Tether.png`],
+];
+
+/** Tether's and Circle's own tokens; the addresses NEAR Intents swaps. */
+const APTOS_TOKENS: ListedToken[] = [
+  ['APT', 'Aptos', 'apt', 8, 'aptos', `${CG_IMAGES}/26455/standard/aptos_round.png`],
+  ['USDT', 'Tether USD', '0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b', 6, 'tether', `${CG_IMAGES}/325/standard/Tether.png`],
+  ['USDC', 'USD Coin', '0xbae207659db88bea0cbead6da0ed00aac12edcdda169e591cd41c94180b46f3b', 6, 'usd-coin', `${CG_IMAGES}/6319/standard/usdc.png`],
+];
+
+/** A Stellar token is a code and its issuer; the address here is the issuer. */
+const STELLAR_TOKENS: ListedToken[] = [
+  ['XLM', 'Stellar Lumens', 'xlm', 7, 'stellar', `${CG_IMAGES}/100/standard/fmpFRHHQ_400x400.jpg`],
+  ['USDC', 'USD Coin', 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN', 7, 'usd-coin', `${CG_IMAGES}/6319/standard/usdc.png`],
 ];
 
 const STONFI_API = 'https://api.ston.fi/v1';
@@ -466,20 +559,20 @@ async function stonfiJettons(): Promise<BrToken[]> {
   }
 }
 
-async function tonTokens(): Promise<BrToken[]> {
-  const jettons = stonfiJettons();
+/** A list kept here, with DefiLlama's prices. */
+async function listedTokens(chain: BrChain, list: ListedToken[]): Promise<BrToken[]> {
   const prices = new Map<string, number>();
   try {
-    const ids = TON_TOKENS.map(([, , , , id]) => `coingecko:${id}`).join(',');
+    const ids = list.map(([, , , , id]) => `coingecko:${id}`).join(',');
     const res = await fetch(`https://coins.llama.fi/prices/current/${ids}`, { signal: AbortSignal.timeout(10_000) });
     for (const [id, coin] of Object.entries<any>((await res.json())?.coins ?? {})) {
       if (Number(coin?.price) > 0) prices.set(id.slice('coingecko:'.length), Number(coin.price));
     }
   } catch (err) {
-    console.warn('[BestRate] TON prices unavailable:', err);
+    console.warn(`[BestRate] ${chain.name} prices unavailable:`, err);
   }
-  const main = TON_TOKENS.map(([symbol, name, address, decimals, id, logo]) => ({
-    chainId: TON_CHAIN_ID,
+  return list.map(([symbol, name, address, decimals, id, logo]) => ({
+    chainId: chain.id,
     address,
     symbol,
     name,
@@ -489,14 +582,27 @@ async function tonTokens(): Promise<BrToken[]> {
     status: 'verified' as const,
     coinKey: symbol,
   }));
-  return sortTokens([...main, ...(await jettons)], TON_CHAIN);
 }
+
+async function tonTokens(): Promise<BrToken[]> {
+  const [main, jettons] = await Promise.all([listedTokens(TON_CHAIN, TON_TOKENS), stonfiJettons()]);
+  return sortTokens([...main, ...jettons], TON_CHAIN);
+}
+
+/** The networks above with a list of their own. */
+const OWN_TOKENS: Record<number, () => Promise<BrToken[]>> = {
+  [STARKNET_CHAIN_ID]: starknetTokens,
+  [TON_CHAIN_ID]: tonTokens,
+  [APTOS_CHAIN_ID]: () => listedTokens(APTOS_CHAIN, APTOS_TOKENS),
+  [STELLAR_CHAIN_ID]: () => listedTokens(STELLAR_CHAIN, STELLAR_TOKENS),
+};
 
 export function fetchTokens(chainId: number): Promise<BrToken[]> {
   const hit = tokensCache.get(chainId);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.promise;
   const extra = extraOf(chainId);
-  const promise = chainId === STARKNET_CHAIN_ID ? starknetTokens() : chainId === TON_CHAIN_ID ? tonTokens() : extra ? extraTokens(extra) : Promise.all([
+  const own = OWN_TOKENS[chainId];
+  const promise = own ? own() : extra ? extraTokens(extra) : Promise.all([
     fetch(`${LIFI_API}/tokens?chains=${chainId}`).then((res) => {
       if (!res.ok) throw new Error(`tokens: ${res.status}`);
       return res.json();
@@ -529,8 +635,8 @@ export async function fetchToken(chainId: number, address: string): Promise<BrTo
     const res = await fetch(`${STONFI_API}/assets/${encodeURIComponent(address.trim())}`);
     return res.ok ? stonfiToken((await res.json())?.asset) : null;
   }
-  if (extraOf(chainId)) {
-    return (await fetchTokens(chainId)).find((t) => t.address === address.trim().toLowerCase()) ?? null;
+  if (isExtraChain(chainId)) {
+    return (await fetchTokens(chainId)).find((t) => t.address.toLowerCase() === address.trim().toLowerCase()) ?? null;
   }
   const res = await fetch(`${LIFI_API}/token?chain=${chainId}&token=${encodeURIComponent(address)}`);
   if (!res.ok) return null;

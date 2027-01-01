@@ -19,6 +19,14 @@ const STAND_IN: Partial<Record<ChainType, string>> = {
   // 0:0123…cdef, no deployed account. Relay refuses the all-zero account
   // ("a token contract"), so it is not used here.
   TON: 'UQABI0VniavN7wEjRWeJq83vASNFZ4mrze8BI0VniavN7_z7',
+  // 0123…cdef as a key: nobody's.
+  CARDANO: 'addr1vyqjx3t83x4ummcpydzk0zdtehhszg69v7y6hn00qy352eclvzwut',
+  APTOS: '0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+  COSMOS: 'cosmos1qy352euf40x77qfrg4ncn27dauqjx3t8fxgrh7',
+  // USDC is quoted only for an account that has added it, and never for an
+  // exchange's, so this is someone's real account (two signatures). Dry quotes
+  // only: a deposit always takes the user's own address.
+  STELLAR: 'GA22W76BFOIKO4GFJVTVLDBIHUFNJFXHEOKXZMNTULGRYYTE6IJ6FNDG',
 };
 const UTXO_STAND_IN: Record<string, string> = {
   btc: '1111111111111111111114oLvT2',
@@ -29,10 +37,10 @@ const UTXO_STAND_IN: Record<string, string> = {
   bch: '1111111111111111111114oLvT2',
 };
 
-const standIn = (chain: BrChain) => (chain.type === 'UTXO' ? UTXO_STAND_IN[chain.key] : STAND_IN[chain.type]);
+export const standInOf = (chain: BrChain) => (chain.type === 'UTXO' ? UTXO_STAND_IN[chain.key] : STAND_IN[chain.type]);
 
 export function senderOf(req: QuoteRequest): string {
-  const address = req.fromAddress || standIn(req.fromChain);
+  const address = req.fromAddress || standInOf(req.fromChain);
   if (!address) throw new NoRoute(tr('needs a {chain} sender address', { chain: req.fromChain.name }));
   return address;
 }
@@ -41,7 +49,7 @@ export function receiverOf(req: QuoteRequest): string {
   // The sender's address doubles as the receiver only where the format is
   // shared (any EVM chain); Bitcoin and Dash are both UTXO but differ.
   const sameFormat = addressKey(req.fromChain) === addressKey(req.toChain);
-  const address = req.toAddress || (sameFormat ? req.fromAddress : undefined) || standIn(req.toChain);
+  const address = req.toAddress || (sameFormat ? req.fromAddress : undefined) || standInOf(req.toChain);
   if (!address) throw new NoRoute(tr('needs a {chain} receiver address', { chain: req.toChain.name }));
   return address;
 }
@@ -55,25 +63,28 @@ export function baseUnits(value: unknown, decimals: number): bigint {
   return BigInt(whole || '0') * 10n ** BigInt(decimals) + BigInt((fraction + '0'.repeat(decimals)).slice(0, decimals) || '0');
 }
 
-/** Same address? Starknet ones are compared as numbers, TON ones by account (EQ…/UQ…/0:…), EVM ones in any case. */
+/** Same address? Starknet and Aptos ones are compared as numbers, TON ones by account (EQ…/UQ…/0:…), EVM ones in any case. */
 export function sameAddress(chain: BrChain, a: string, b: string): boolean {
   if (chain.type === 'TON') {
     const account = tonAccount(a);
     return !!account && account === tonAccount(b);
   }
-  if (chain.type === 'STARKNET') {
+  if (chain.type === 'STARKNET' || chain.type === 'APTOS') {
     const n = (x: string) => x.trim().toLowerCase().replace(/^0x0*/, '');
     return n(a) === n(b);
   }
   return chain.type === 'EVM' ? a.toLowerCase() === b.toLowerCase() : a === b;
 }
 
+/** Networks missing from LI.FI's list that only a few services know. */
+const RARE: ChainType[] = ['STARKNET', 'TON', 'CARDANO', 'APTOS', 'STELLAR', 'COSMOS'];
+
 /**
- * For services that know neither Starknet nor TON (both missing from LI.FI's
- * list): a plain "not supported" instead of their own error.
+ * For services that do not know these networks: a plain "not supported"
+ * instead of their own error.
  */
-export function refuseStarknet(req: QuoteRequest, types: ChainType[] = ['STARKNET', 'TON']): void {
-  const chain = [req.fromChain, req.toChain].find((c) => types.includes(c.type));
+export function refuseRare(req: QuoteRequest, except: ChainType[] = []): void {
+  const chain = [req.fromChain, req.toChain].find((c) => RARE.includes(c.type) && !except.includes(c.type));
   if (chain) throw new NoRoute(tr('{chain} is not supported', { chain: chain.name }));
 }
 

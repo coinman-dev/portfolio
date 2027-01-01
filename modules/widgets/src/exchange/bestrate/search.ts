@@ -234,7 +234,8 @@ export function rankRoutes(routes: RouteQuote[], req: QuoteRequest, capPct = FEE
       gasGuessed,
       overCap: route.serviceFeePct != null && route.serviceFeePct > capPct + CAP_EPSILON,
       suspicious: inputUSD > 0 && toUSD > inputUSD * 1.01,
-      heavyLoss: inputUSD > 0 && netUSD < inputUSD * 0.97,
+      // Without a price of the coin received there is nothing to compare.
+      heavyLoss: inputUSD > 0 && toUSD > 0 && netUSD < inputUSD * 0.97,
       badges: route.serviceFeePct === 0 && !route.estimateOnly ? ['zero-fee'] : [],
     };
   });

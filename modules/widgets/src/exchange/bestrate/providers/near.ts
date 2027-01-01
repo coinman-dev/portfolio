@@ -1,7 +1,10 @@
-import { NoRoute, Provider, QuoteRequest } from '../types';
-import { getJson, isNativeToken, receiverOf, sameAddress, senderOf } from './common';
+import { BrChain, NoRoute, Provider, QuoteRequest } from '../types';
+import { getJson, isNativeToken, receiverOf, sameAddress, senderOf, standInOf } from './common';
 import { tr } from '../i18n';
-import { BCH_CHAIN_ID, DASH_CHAIN_ID, DOGE_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID, TON_CHAIN_ID, XRP_CHAIN_ID, isStable } from '../catalog';
+import {
+  APTOS_CHAIN_ID, BCH_CHAIN_ID, CARDANO_CHAIN_ID, DASH_CHAIN_ID, DOGE_CHAIN_ID, LTC_CHAIN_ID, STARKNET_CHAIN_ID,
+  STELLAR_CHAIN_ID, TON_CHAIN_ID, XRP_CHAIN_ID, isStable,
+} from '../catalog';
 
 /**
  * NEAR Intents' 1Click API: solvers compete to fill; funds go to a one-time
@@ -39,6 +42,9 @@ const BLOCKCHAINS: Record<number, string> = {
   9270000000000000: 'sui',
   [STARKNET_CHAIN_ID]: 'starknet',
   [TON_CHAIN_ID]: 'ton',
+  [CARDANO_CHAIN_ID]: 'cardano',
+  [APTOS_CHAIN_ID]: 'aptos',
+  [STELLAR_CHAIN_ID]: 'stellar',
 };
 
 /**
@@ -73,6 +79,9 @@ const NEAR_COM_NETWORKS: Record<string, string> = {
   sui: 'sui',
   starknet: 'starknet',
   ton: 'ton',
+  cardano: 'cardano',
+  aptos: 'aptos',
+  stellar: 'stellar',
 };
 
 /** near.com's symbol for a 1Click token: the few that differ are renamed. */
@@ -103,6 +112,30 @@ function nearComUrl(from: any, to: any): string {
 const EVM_BURN = '0x000000000000000000000000000000000000dead';
 const EVM_STAND_IN = '0x1111111111111111111111111111111111111111';
 const usable = (address: string) => (address.toLowerCase() === EVM_BURN ? EVM_STAND_IN : address);
+
+/** An address as 1Click takes it: Aptos ones with all 64 digits. */
+const written = (chain: BrChain, address: string) =>
+  chain.type === 'APTOS' ? `0x${address.trim().toLowerCase().replace(/^0x/, '').padStart(64, '0')}` : address;
+
+const HORIZON = 'https://horizon.stellar.org';
+
+/**
+ * A Stellar account gets coins only once it is active, and a token only once its
+ * owner has added it (a trustline). 1Click does not check: it fails or refunds.
+ */
+async function checkStellarReceiver(req: QuoteRequest, address: string, signal: AbortSignal): Promise<void> {
+  const res = await fetch(`${HORIZON}/accounts/${address}`, { signal });
+  if (res.status === 404) throw new NoRoute('the receiving Stellar account is not active yet: send at least 1 XLM to it first');
+  if (!res.ok) throw new NoRoute(tr('cannot check the receiving Stellar account right now ({status}): try again', { status: res.status }));
+  if (isNativeToken(req.toChain, req.toToken)) return;
+  const { balances = [] } = await res.json();
+  const added = balances.some((b: any) => b.asset_code === req.toToken.symbol && b.asset_issuer === req.toToken.address);
+  if (!added) {
+    throw new NoRoute(
+      tr('the receiving Stellar account has not added {symbol}: add this token in its wallet first', { symbol: req.toToken.symbol })
+    );
+  }
+}
 
 let tokens: Promise<any[]> | null = null;
 
@@ -175,11 +208,13 @@ async function oneClickQuote(req: QuoteRequest, opts: OneClickOptions, signal: A
       slippageTolerance: req.slippageBps,
       originAsset: origin.assetId,
       depositType: 'ORIGIN_CHAIN',
+      // On Stellar every deposit goes to one account and is told apart by its memo.
+      ...(origin.blockchain === 'stellar' ? { depositMode: 'MEMO' } : {}),
       destinationAsset: destination.assetId,
       amount: req.amount.toString(),
-      refundTo: opts.refundTo,
+      refundTo: written(req.fromChain, opts.refundTo),
       refundType: 'ORIGIN_CHAIN',
-      recipient: opts.recipient,
+      recipient: written(req.toChain, opts.recipient),
       recipientType: 'DESTINATION_CHAIN',
       deadline: new Date(Date.now() + 30 * 60_000).toISOString(),
       ...(req.privateSwap ? { confidentiality: NEAR_CONFIDENTIALITY } : {}),
@@ -203,7 +238,12 @@ export const nearProvider: Provider = {
   async quote(req, signal) {
     const { body, quote, origin, destination } = await oneClickQuote(
       req,
-      { dry: true, refundTo: usable(senderOf(req)), recipient: usable(receiverOf(req)) },
+      {
+        dry: true,
+        refundTo: usable(senderOf(req)),
+        // Whether the user's own Stellar account can take the token is checked before the deposit.
+        recipient: req.toChain.type === 'STELLAR' ? standInOf(req.toChain)! : usable(receiverOf(req)),
+      },
       signal
     );
     const feePct = nearFeePct(req);
@@ -250,8 +290,10 @@ export interface NearDeposit {
  */
 export async function nearDeposit(req: QuoteRequest, refundTo: string, signal: AbortSignal): Promise<NearDeposit> {
   if (!req.toAddress) throw new NoRoute('enter the receiver address');
+  if (req.toChain.type === 'STELLAR') await checkStellarReceiver(req, req.toAddress, signal);
   const { body, quote } = await oneClickQuote(req, { dry: false, refundTo, recipient: req.toAddress }, signal);
   if (!quote.depositAddress) throw new NoRoute(body.message ?? 'no deposit address in the answer');
+  if (req.fromChain.type === 'STELLAR' && !quote.depositMemo) throw new NoRoute('no memo in the answer: a Stellar deposit without it would be lost');
   return {
     address: quote.depositAddress,
     memo: quote.depositMemo || undefined,

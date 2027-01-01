@@ -1,5 +1,5 @@
-/** LI.FI's chain families (plus the XRP Ledger, Starknet and TON, which LI.FI lacks); every other service is mapped onto these ids. */
-export type ChainType = 'EVM' | 'SVM' | 'UTXO' | 'MVM' | 'TVM' | 'XRPL' | 'STARKNET' | 'TON';
+/** LI.FI's chain families, plus the networks it lacks (from XRPL on); every other service is mapped onto these ids. */
+export type ChainType = 'EVM' | 'SVM' | 'UTXO' | 'MVM' | 'TVM' | 'XRPL' | 'STARKNET' | 'TON' | 'CARDANO' | 'APTOS' | 'STELLAR' | 'COSMOS';
 
 export interface BrChain {
   /** LI.FI chain id — the one id the whole comparison uses. */

@@ -571,6 +571,18 @@ export const RU: Record<string, string> = {
   'made for this swap only; do not send to it twice':
     'создан только для этого обмена; не отправляйте на него дважды',
   'With the memo': 'С memo',
+  'With the memo (type: text)': 'С memo (тип: текст)',
+  'Cant withdraw to exchange on stellar': 'NEAR Intents не платит на адреса бирж в Stellar: укажите адрес своего кошелька',
+  'no memo in the answer: a Stellar deposit without it would be lost':
+    'в ответе нет memo: депозит в Stellar без него пропал бы',
+  'the receiving Stellar account is not active yet: send at least 1 XLM to it first':
+    'счёт получателя в Stellar ещё не активен: сначала отправьте на него хотя бы 1 XLM',
+  'cannot check the receiving Stellar account right now ({status}): try again':
+    'сейчас не удаётся проверить счёт получателя в Stellar ({status}): попробуйте ещё раз',
+  'the receiving Stellar account has not added {symbol}: add this token in its wallet first':
+    'на счёте получателя в Stellar не включён {symbol}: сначала добавьте этот токен в его кошельке',
+  'Without it {provider} cannot tell what to do and refunds the deposit minus fees. Put it in the memo field of your Cosmos wallet (for example OneKey or Keplr), exactly as shown.':
+    'Без него {provider} не поймёт, что делать, и вернёт депозит за вычетом комиссий. Вставьте его в поле memo кошелька Cosmos (например OneKey или Keplr) точно как показано.',
   'Without the memo the deposit is lost.': 'Без memo депозит потеряется.',
   'then about {time} to arrive': 'затем около {time} до поступления',
   'Refunds go to': 'Возврат на',

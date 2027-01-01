@@ -1,6 +1,6 @@
 import { BrChain, BrToken, FeeLine, NoRoute, Provider, QuoteRequest, Reliability, RouteQuote, SiteLink } from '../types';
 import { amountUSD, isNativeToken, receiverOf, toUnits } from './common';
-import { BCH_CHAIN_ID, DASH_CHAIN_ID, DOGE_CHAIN_ID, LTC_CHAIN_ID, XRP_CHAIN_ID } from '../catalog';
+import { BCH_CHAIN_ID, COSMOS_CHAIN_ID, DASH_CHAIN_ID, DOGE_CHAIN_ID, LTC_CHAIN_ID, XRP_CHAIN_ID } from '../catalog';
 import { intlLocale, subSwaps, tr } from '../i18n';
 
 /**
@@ -66,6 +66,7 @@ export const THORCHAIN: ThorLikeConfig = {
     XRP: XRP_CHAIN_ID,
     SOL: 1151111081099710,
     TRON: 728126428,
+    GAIA: COSMOS_CHAIN_ID,
   },
   routers: {
     1: '0xd37bbe5744d730a1d98d8dc97c42f0ca46ad7146',
@@ -94,9 +95,9 @@ const UTXO_TX_BYTES = 250;
 const codeOf = (cfg: ThorLikeConfig, chain: BrChain) =>
   Object.entries(cfg.chainIds).find(([, id]) => id === chain.id)?.[0];
 
-/** Chains a deposit is sent to by hand: UTXO with the memo in OP_RETURN, XRP with it in MemoData. */
+/** Chains a deposit is sent to by hand: UTXO with the memo in OP_RETURN, XRP with it in MemoData, Cosmos with its own memo. */
 export const isDepositChain = (cfg: ThorLikeConfig, chain: BrChain) =>
-  (chain.type === 'UTXO' || chain.type === 'XRPL') && codeOf(cfg, chain) !== undefined;
+  (chain.type === 'UTXO' || chain.type === 'XRPL' || chain.type === 'COSMOS') && codeOf(cfg, chain) !== undefined;
 
 const reason = (error: string) => error.replace(/^failed to simulate swap: /, '');
 
@@ -265,11 +266,11 @@ function toRoute(cfg: ThorLikeConfig, req: QuoteRequest, q: any, streaming: bool
   ];
   const affiliate = Number(q.fees?.affiliate ?? 0);
   // A hand-sent deposit pays its own network fee at the recommended rate:
-  // per byte on UTXO chains, a flat fee in drops on XRP.
+  // per byte on UTXO chains, a flat fee in drops on XRP and in uatom on Cosmos.
   const rate = Number(q.recommended_gas_rate ?? 0);
   const gasUSD = !isDepositChain(cfg, req.fromChain)
     ? null
-    : req.fromChain.type === 'XRPL'
+    : req.fromChain.type !== 'UTXO'
       ? (rate / 1e6) * req.fromNativePriceUSD
       : toUnits(BigInt(rate * UTXO_TX_BYTES), 8) * req.fromNativePriceUSD;
   const parts = Number(q.max_streaming_quantity ?? 0);

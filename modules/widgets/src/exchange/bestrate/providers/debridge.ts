@@ -1,6 +1,6 @@
 import { ChainType, FeeLine, NoRoute, Provider, QuoteRequest } from '../types';
 import { tr } from '../i18n';
-import { amountUSD, getJson, humanAmount, isNativeToken, sameChain, refuseStarknet } from './common';
+import { amountUSD, getJson, humanAmount, isNativeToken, sameChain, refuseRare } from './common';
 
 /**
  * deBridge (DLN): 0.04% of the input plus a fixed fee in the source chain's
@@ -73,7 +73,7 @@ export const debridgeProvider: Provider = {
   id: 'debridge',
   name: 'deBridge',
   async quote(req, signal) {
-    refuseStarknet(req);
+    refuseRare(req);
     const body = await getJson(debridgeCreateTxUrl(req), { signal });
     const src = debridgeChainId(req.fromChain.id);
     const dst = debridgeChainId(req.toChain.id);

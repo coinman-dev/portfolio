@@ -285,7 +285,7 @@ export const OneTimeDepositPanel: React.FC<Props> = (props) => {
             </div>
             {deposit.memo && (
               <div>
-                <span className="br-muted">{t('With the memo')}</span>
+                <span className="br-muted">{req.fromChain.type === 'STELLAR' ? t('With the memo (type: text)') : t('With the memo')}</span>
                 <strong className="br-mono">
                   {deposit.memo} <Copy value={deposit.memo} />
                 </strong>

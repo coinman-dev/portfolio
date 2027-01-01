@@ -1,5 +1,5 @@
 import { isAddress } from 'viem';
-import { tonAccount } from './catalog';
+import { isBech32, isStellarAccount, tonAccount } from './catalog';
 import { BrChain, ChainType } from './types';
 import { tr } from './i18n';
 
@@ -74,6 +74,13 @@ const ADDRESS_PATTERNS: Record<ChainType, RegExp> = {
   STARKNET: /^0x[0-9a-fA-F]{50,64}$/,
   // Mainnet user-friendly form (EQ… bounceable, UQ… non-bounceable) or raw 0:<hex>.
   TON: /^((EQ|UQ)[A-Za-z0-9_-]{46}|0:[0-9a-fA-F]{64})$/,
+  // Shelley mainnet addresses; old Byron ones (Ae2…, Ddz…) are not accepted by NEAR Intents.
+  CARDANO: /^addr1[02-9ac-hj-np-z]{53,98}$/,
+  // 64 hex digits; some wallets drop leading zeros. Longer than an EVM address.
+  APTOS: /^0x[0-9a-fA-F]{60,64}$/,
+  // A plain account; a muxed one (M…) carries an exchange's memo, which a swap cannot pay.
+  STELLAR: /^G[A-Z2-7]{55}$/,
+  COSMOS: /^cosmos1[02-9ac-hj-np-z]{38}$/,
 };
 
 /** UTXO chains each have their own format; the family pattern above is Bitcoin's. */
@@ -101,6 +108,9 @@ export function isAddressFor(chain: BrChain, address: string): boolean {
   if (chain.type === 'EVM') return isAddress(value);
   // The checksum of a TON address is checked too.
   if (chain.type === 'TON') return ADDRESS_PATTERNS.TON.test(value) && tonAccount(value) !== null;
+  if (chain.type === 'STELLAR') return isStellarAccount(value);
+  if (chain.type === 'CARDANO') return ADDRESS_PATTERNS.CARDANO.test(value) && isBech32(value, 'addr');
+  if (chain.type === 'COSMOS') return ADDRESS_PATTERNS.COSMOS.test(value) && isBech32(value, 'cosmos');
   return (UTXO_PATTERNS[addressKey(chain)] ?? ADDRESS_PATTERNS[chain.type]).test(value);
 }
 
@@ -113,6 +123,10 @@ export const FAMILY_NAMES: Record<ChainType, string> = {
   XRPL: 'XRP',
   STARKNET: 'Starknet',
   TON: 'TON',
+  CARDANO: 'Cardano',
+  APTOS: 'Aptos',
+  STELLAR: 'Stellar',
+  COSMOS: 'Cosmos',
 };
 
 /** "Dash address", "Solana address": UTXO chains by their own name. */
