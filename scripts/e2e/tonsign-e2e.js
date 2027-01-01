@@ -54,7 +54,7 @@ const STUB = `(function(){ var log=console.error.bind(console); console.error=fu
     if(u.indexOf('api.relay.link/intents/status')>=0) return json({status:'success'});
     if(u.indexOf('api.relay.link/quote')>=0){ var q=JSON.parse(o.body); if(q.originChainId===224235520){ var g=(await (await real('https://coins.llama.fi/prices/current/coingecko:the-open-network')).json()).coins['coingecko:the-open-network'].price; var usd=Number(q.amount)/1e9*g*0.997; return json({details:{recipient:q.recipient,currencyIn:{amountUsd:String(usd)},currencyOut:{amount:String(Math.round(usd*1e6)),minimumAmount:String(Math.round(usd*0.995e6)),amountUsd:String(usd)}},requestId:'0x'+'ab'.repeat(32),fees:{},steps:[{id:'deposit',kind:'transaction',status:'incomplete',data:{messages:[{to:window.__relayTo,value:q.amount,body:'te6cckEBAQEASAAAjAAAAAAweDc0MTBhOTY3NTEwMDc3OGNkOTYzMzFjOWRkYTBjNDM0OTliZDVlNDU4MzhjZWI5NzQ4ZTQ3ZDliN2JiNTQwNTBZpYpt'}]}}]}); } }
     var r=await real(i,o);
-    if(u.indexOf('emulateTonConnect')>=0&&r.ok){ window.__sim=await r.clone().json(); if(window.__failFirst){ window.__failFirst=false; var f=await r.json(); (f.actions||[]).forEach(function(a){ if(a.type==='jetton_swap') a.success=false; }); return json(f); } }
+    if(u.indexOf('emulateTonConnect')>=0&&r.ok){ window.__sim=await r.clone().json(); if(window.__failFirst){ window.__failFirst=false; var f=await r.json(); f.actions=(f.actions||[]).concat({type:'jetton_swap',success:false}); return json(f); } }
     if(u.indexOf('swap.coffee/v1/route')>=0&&JSON.parse(o.body).max_length===2) window.__direct=(window.__direct||0)+1;
     if(u.indexOf('/v2/route/transactions')>=0&&window.__tamper){ var b=await r.json(); var t=b.transactions[0]; var k=window.__tamper; if(k==='more') t.value=String(BigInt(t.value)+5000000000n); else if(k==='stranger'){ t.address='${STRANGER}'; delete t.cell; } else t.address=k; return json(b); }
     return r; }; return true; })()`;
@@ -139,7 +139,7 @@ app.whenReady().then(async () => {
       await button('Cancel');
       await c(`window.__tamper=null; true`);
     };
-    await tampered('5 GRAM more than asked: refused', 'more', /is for another amount/);
+    await tampered('5 GRAM more than asked: refused', 'more', /for gas, more than is usual/);
     await tampered('the coins sent to a stranger: the dry run stops it', 'stranger', /nothing will be sent: less than the minimum would arrive/);
     if (found.coinsUsdtWallet) await tampered('an order to the account\'s own USDT wallet: refused', found.coinsUsdtWallet, /spend a token that is not being sold/);
     else check('an order to the account\'s own USDT wallet: refused', false, 'no test wallet with USDT this time');

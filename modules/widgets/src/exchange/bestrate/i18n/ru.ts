@@ -500,9 +500,8 @@ export const RU: Record<string, string> = {
     'На комиссию сети в кошельке остаётся {spare} {symbol}; нужно около {needed}.',
   'The transaction reverted on Starknet: {reason}': 'Транзакция отменена сетью Starknet: {reason}',
   'Cancelled in OneKey. Nothing was sent.': 'Отменено в OneKey. Ничего не отправлено.',
-  'OneKey did not answer in 5 minutes — is the CoinMan tab open in its browser? Nothing was sent.':
-    'OneKey не ответил за 5 минут — открыта ли вкладка CoinMan в его браузере? Ничего не отправлено.',
   'OneKey account': 'Счёт OneKey',
+  'OneKey is on another account now. Open the swap again.': 'В OneKey сейчас выбран другой счёт. Откройте обмен заново.',
   'sends and receives': 'отправляет и получает',
   "✓ AVNU's exchange contract; every call checked": '✓ контракт обмена AVNU; каждый вызов проверен',
   'Approve exactly the amount and swap — one transaction in OneKey':
@@ -733,7 +732,7 @@ export const RU: Record<string, string> = {
   "SUN.io's router and its Permit2": 'роутер SUN.io и его Permit2',
   "SUN.io's router": 'роутер SUN.io',
   'about {amount} TRX': 'около {amount} TRX',
-  'less if the account has energy; you have {amount} TRX': 'меньше, если на счёте есть энергия; у вас {amount} TRX',
+  'with the energy and bandwidth of the account counted; you have {amount} TRX': 'с учётом энергии и пропускной способности счёта; у вас {amount} TRX',
   '{count} signatures in OneKey, one after another:': 'Подписей в OneKey: {count}, одна за другой:',
   'Not enough TRX for the network fee: about {amount} TRX is needed.':
     'Не хватает TRX на комиссию сети: нужно около {amount} TRX.',
@@ -790,6 +789,8 @@ export const RU: Record<string, string> = {
   'Relay asks to deposit to an address that is not its TON contract.':
     'Relay просит отправить депозит на адрес, который не является его контрактом в TON.',
   'The transaction is for another amount.': 'Транзакция на другую сумму.',
+  'The route attaches {amount} GRAM for gas, more than is usual. Try another service or a smaller amount.':
+    'Маршрут прикладывает {amount} GRAM на газ — больше обычного. Попробуйте другой сервис или меньшую сумму.',
   'Not enough GRAM: the swap attaches {needed} for the contracts (most of the gas comes back), the wallet holds {held}.':
     'Не хватает GRAM: обмен прикладывает {needed} для контрактов (большая часть газа возвращается), в кошельке {held}.',
   'The transaction would spend a token that is not being sold.':
@@ -806,6 +807,8 @@ export const RU: Record<string, string> = {
   'your own {symbol} wallet; it sends exactly the amount':
     'ваш собственный кошелёк {symbol}; он отправит ровно эту сумму',
   'the wallet did not send it': 'кошелёк её не отправил',
+  'the swap transaction reverted': 'транзакция обмена отклонена сетью',
+  'the swap itself was never sent': 'сам обмен не был отправлен',
   'the swap did not go through; TON contracts send the coins back, less the gas':
     'обмен не прошёл; контракты TON возвращают монеты за вычетом газа',
   'only part of the route went through; the rest comes back to the wallet':
@@ -857,8 +860,8 @@ export const RU: Record<string, string> = {
     'Между шагами у вас USDT в TON: на этом можно остановиться. Цена {symbol} ко второму шагу может измениться.',
   'Checking your TON account…': 'Проверяю ваш счёт TON…',
   'The TON account could not be checked: {error}.': 'Не удалось проверить счёт TON: {error}.',
-  'The second step needs about 1 GRAM on the TON account for gas (most of it comes back); it has {amount}. Get a little GRAM first, for example 20 USDT through Relay.':
-    'Для второго шага на счёте TON нужно около 1 GRAM на газ (большая часть вернётся), сейчас там {amount}. Сначала получите немного GRAM, например обменяйте 20 USDT через Relay.',
+  'The second step needs about 2 GRAM on the TON account for gas (most of it comes back); it has {amount}. Get a little GRAM first, for example 20 USDT through Relay.':
+    'Для второго шага на счёте TON нужно около 2 GRAM на газ (большая часть вернётся), сейчас там {amount}. Сначала получите немного GRAM, например обменяйте 20 USDT через Relay.',
   'Start with step 1': 'Начать с шага 1',
   'Step 1 of 2 is under way': 'Шаг 1 из 2 выполняется',
   '{amount} USDT are going to {address} on TON; the second step opens when they arrive.':

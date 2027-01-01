@@ -294,7 +294,7 @@ export async function buildAlgorandSwap(req: QuoteRequest, account: string, sign
 export const groupToSign = (plan: AlgorandPlan) => plan.group.map(({ raw, signed }) => ({ txn: bytesToBase64(raw), sign: !signed }));
 
 /** Puts OneKey's signatures to the very transactions checked, and sends the group. */
-export async function sendAlgorandGroup(plan: AlgorandPlan, answers: Array<string | null>, signal: AbortSignal): Promise<string> {
+export async function sendAlgorandGroup(plan: AlgorandPlan, answers: Array<string | null>): Promise<string> {
   const whole = plan.group.map(({ raw, signed }, i) => {
     if (signed) return signed;
     const mine = answers[i] ? base64ToBytes(answers[i]!) : null;
@@ -306,16 +306,31 @@ export async function sendAlgorandGroup(plan: AlgorandPlan, answers: Array<strin
     if (!endsWith(mine, raw)) throw new Error(tr('OneKey signed another transaction than asked. Nothing was sent.'));
     return mine;
   });
-  const res = await node('/v2/transactions', signal, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-binary' },
-    body: join(whole) as BodyInit,
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(tr('the Algorand network did not take the transaction: {reason}', { reason: String(body?.message ?? res.status).slice(0, 200) }));
+  // When an answer is lost the network may have taken the group all the same: then it
+  // is not called a failure, and its id tells until the last round it is good for.
+  let lost = false;
+  let refusal = '';
+  for (const base of NODES) {
+    try {
+      const res = await fetch(`${base}/v2/transactions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-binary' },
+        body: join(whole) as BodyInit,
+        // Signed already: closing the window does not take it back.
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (res.ok) return plan.id;
+      const reason = String((await res.json().catch(() => null))?.message ?? res.status).slice(0, 200);
+      if (/already in (the )?(ledger|pool)/i.test(reason)) return plan.id;
+      if (res.status >= 500) lost = true;
+      else refusal = tr('the Algorand network did not take the transaction: {reason}', { reason });
+      if (refusal && !lost && res.status !== 429) break;
+    } catch {
+      lost = true;
+    }
   }
-  return plan.id;
+  if (lost) return plan.id;
+  throw new Error(refusal);
 }
 
 /** Whether the group is in a block: its transactions are there all together or not at all. */

@@ -66,6 +66,8 @@ export const StarknetPanel: React.FC<StarknetPanelProps> = (props) => {
     setPhase('building');
     setError(null);
     setFeeWarning(null);
+    // Agreed to for the numbers shown then.
+    setAcceptLoss(false);
     const signal = abort.current.signal;
     try {
       const status = oneKeyLink.getStatus();
@@ -139,7 +141,7 @@ export const StarknetPanel: React.FC<StarknetPanelProps> = (props) => {
     openOneKey();
     let record: SwapRecord | null = null;
     try {
-      const sent = await oneKeyLink.invoke(current.calls);
+      const sent = await oneKeyLink.invoke(current.account, current.calls);
       setHash(sent);
       record = recordOneKeySwap({
         provider: route.provider,
@@ -173,8 +175,9 @@ export const StarknetPanel: React.FC<StarknetPanelProps> = (props) => {
         rejected
           ? tr('Cancelled in OneKey. Nothing was sent.')
           : expired
-            ? tr('OneKey did not answer in 5 minutes — is the CoinMan tab open in its browser? Nothing was sent.')
-            : message
+            ? // Its window has no time limit: the swap may still be confirmed there.
+              tr('OneKey did not answer in 5 minutes. If you confirmed it there, check the account in OneKey before trying again.')
+            : tr(message)
       );
       setPhase('error');
       diag('warn', 'BESTRATE', `starknet swap through OneKey stopped: ${message}`);

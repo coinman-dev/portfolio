@@ -105,7 +105,7 @@ function HistoryRow({ record }: { record: SwapRecord }) {
           </button>
         )}
       </div>
-      {record.detail && <div className={record.status === 'done' ? 'br-muted' : 'br-warn'}>{record.detail}</div>}
+      {record.detail && <div className={record.status === 'done' ? 'br-muted' : 'br-warn'}>{t(record.detail)}</div>}
     </div>
   );
 }

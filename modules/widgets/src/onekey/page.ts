@@ -62,6 +62,9 @@ export interface PageScreen {
 export interface NetworkMemory {
   load(): Partial<Record<OneKeyNetwork, string>>;
   save(accounts: Partial<Record<OneKeyNetwork, string>>): void;
+  /** Connection → what CoinMan last confirmed of it (its accounts and methods). */
+  confirmed(): Record<string, string>;
+  setConfirmed(list: Record<string, string>): void;
 }
 
 export interface RelayWalletOptions {
@@ -247,17 +250,32 @@ export function startRelayWallet({ client, starknet, oneKey = () => null, memory
     return signed;
   }
 
+  // WalletConnect writes an update down here before CoinMan has it, and the relay keeps
+  // it for a day only: one that was never confirmed is sent again on the next visit.
+  const stateOf = (namespaces: SessionTypes.Namespaces) =>
+    JSON.stringify([namespaces.starknet?.accounts ?? [], [...(namespaces.coinman?.methods ?? [])].sort()]);
+  const isConfirmed = (session: SessionTypes.Struct) => !memory || memory.confirmed()[session.topic] === stateOf(session.namespaces);
+
+  function setConfirmed(topic: string, namespaces: SessionTypes.Namespaces): void {
+    if (!memory) return;
+    const known = new Set(client.session.getAll().map((s) => s.topic));
+    const list = Object.fromEntries(Object.entries(memory.confirmed()).filter(([t]) => known.has(t)));
+    memory.setConfirmed({ ...list, [topic]: stateOf(namespaces) });
+  }
+
+  async function update(topic: string, namespaces: SessionTypes.Namespaces): Promise<void> {
+    const { acknowledged } = await client.update({ topic, namespaces });
+    await acknowledged();
+    setConfirmed(topic, namespaces);
+  }
+
   /** Sessions made before a namespace or method was added get it. */
   async function addCoinmanNamespace(): Promise<void> {
     for (const session of sessions()) {
       const has = session.namespaces?.coinman?.methods ?? [];
-      if (COINMAN_METHODS.every((method) => has.includes(method))) continue;
+      if (COINMAN_METHODS.every((method) => has.includes(method)) && isConfirmed(session)) continue;
       try {
-        const { acknowledged } = await client.update({
-          topic: session.topic,
-          namespaces: { ...session.namespaces, coinman: coinmanNamespace() },
-        });
-        await acknowledged();
+        await update(session.topic, { ...session.namespaces, coinman: coinmanNamespace() });
         screen.log('CoinMan connection updated');
       } catch {
         // CoinMan is not running: the next visit does it.
@@ -300,14 +318,15 @@ export function startRelayWallet({ client, starknet, oneKey = () => null, memory
   /** Tells CoinMan about another account chosen in OneKey. */
   async function follow(address: string): Promise<void> {
     for (const session of sessions()) {
-      if (!address || starknetOf(session) === address) continue;
+      if (!address || (starknetOf(session) === address && isConfirmed(session))) continue;
+      const changed = starknetOf(session) !== address;
       const namespaces: SessionTypes.Namespaces = {
         ...session.namespaces,
         starknet: { ...session.namespaces.starknet, accounts: [starknetAccountId(address)] },
       };
       try {
-        const { acknowledged } = await client.update({ topic: session.topic, namespaces });
-        await acknowledged();
+        await update(session.topic, namespaces);
+        if (!changed) continue;
         await client.emit({
           topic: session.topic,
           chainId: STARKNET_MAINNET,
@@ -315,7 +334,7 @@ export function startRelayWallet({ client, starknet, oneKey = () => null, memory
         });
         screen.log(`Told CoinMan about the account ${short(address)}`);
       } catch (err) {
-        screen.log(`Could not tell CoinMan about the new account: ${errorText(err)}`, true);
+        if (changed) screen.log(`Could not tell CoinMan about the new account: ${errorText(err)}`, true);
       }
     }
     screen.changed();
@@ -355,19 +374,18 @@ export function startRelayWallet({ client, starknet, oneKey = () => null, memory
       const address = await oneKeyStarknet(true);
       if (!address) throw new Error('OneKey gave no Starknet account.');
       if (!onMainnet()) throw new Error('OneKey is on a Starknet test network. Switch the account to Starknet mainnet.');
-      const { acknowledged } = await client.approve({
-        id,
-        namespaces: {
-          starknet: {
-            chains: [STARKNET_MAINNET],
-            accounts: [starknetAccountId(address)],
-            methods: STARKNET_METHODS,
-            events: STARKNET_EVENTS,
-          },
-          coinman: coinmanNamespace(),
+      const namespaces: SessionTypes.Namespaces = {
+        starknet: {
+          chains: [STARKNET_MAINNET],
+          accounts: [starknetAccountId(address)],
+          methods: STARKNET_METHODS,
+          events: STARKNET_EVENTS,
         },
-      });
+        coinman: coinmanNamespace(),
+      };
+      const { topic, acknowledged } = await client.approve({ id, namespaces });
       await acknowledged();
+      setConfirmed(topic, namespaces);
       screen.log(`Connected to ${name} with ${short(address)}`);
     } catch (err) {
       screen.log(`Not connected: ${errorText(err)}`, true);

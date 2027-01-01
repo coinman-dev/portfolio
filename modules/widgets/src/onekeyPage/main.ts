@@ -6,6 +6,7 @@ import { ONEKEY_NETWORKS } from '../onekey/protocol';
 
 /** Addresses OneKey gave this page for the other networks (public addresses only). */
 const NETWORKS_KEY = 'coinman.page.networks';
+const CONFIRMED_KEY = 'coinman.page.confirmed';
 const memory: NetworkMemory = {
   load() {
     try {
@@ -16,6 +17,16 @@ const memory: NetworkMemory = {
   },
   save(accounts) {
     localStorage.setItem(NETWORKS_KEY, JSON.stringify(accounts));
+  },
+  confirmed() {
+    try {
+      return JSON.parse(localStorage.getItem(CONFIRMED_KEY) ?? '{}') ?? {};
+    } catch {
+      return {};
+    }
+  },
+  setConfirmed(list) {
+    localStorage.setItem(CONFIRMED_KEY, JSON.stringify(list));
   },
 };
 

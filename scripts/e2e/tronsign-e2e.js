@@ -78,7 +78,8 @@ async function seller() {
 const STUB = `(function(){ var real=window.fetch.bind(window); window.__sent=[]; window.__hide=false; window.__quote=null; window.__trx=null; window.__quotes=0;
   var json=function(o){return new Response(JSON.stringify(o),{status:200,headers:{'content-type':'application/json'}});};
   window.fetch=async function(i,o){ var u=typeof i==='string'?i:i.url;
-    if(u.indexOf('/wallet/broadcasthex')>=0){ window.__sent.push(JSON.parse(o.body).transaction); return json({result:true}); }
+    if(u.indexOf('/wallet/broadcasthex')>=0){ window.__sent.push(JSON.parse(o.body).transaction); if(window.__lost){ window.__lost--; return new Response('bad gateway',{status:502}); } return json(window.__sent.length>1&&window.__sent[window.__sent.length-2]===window.__sent[window.__sent.length-1]?{code:'DUP_TRANSACTION_ERROR'}:{result:true}); }
+    if(window.__energy&&u.indexOf('/wallet/getaccountresource')>=0) return json(window.__energy<0?{}:{EnergyLimit:window.__energy,EnergyUsed:0,freeNetLimit:600,freeNetUsed:0,NetLimit:5000,NetUsed:0});
     if(u.indexOf('/wallet/gettransactioninfobyid')>=0) return json({id:JSON.parse(o.body).value,receipt:{result:window.__receipt||'SUCCESS'}});
     if(window.__hide&&window.__sent.length<window.__hide&&u.indexOf('/wallet/triggerconstantcontract')>=0){ var d=JSON.parse(o.body).data; if(d.indexOf('dd62ed3e')===0) return json({result:{result:true},constant_result:['0'.repeat(64)],transaction:{ret:[{}]}}); if(d.indexOf('927da105')===0) return json({result:{result:true},constant_result:['0'.repeat(192)],transaction:{ret:[{}]}}); }
     var r=await real(i,o);
@@ -158,6 +159,11 @@ app.whenReady().then(async () => {
     const rec = await c(`JSON.parse(localStorage.getItem('coinman.exchangeHistory'))[0]`);
     check('history: completed, with the transaction', rec.status === 'done' && rec.txs[0].hash === tx.txID && rec.statusRef.kind === 'tron', JSON.stringify(rec.txs));
     await button('Close');
+    await c(`window.__sent=[]; window.__lost=1; true`);
+    await mount(TRX, USDT, '10000'); await openPanel(); await button('Swap in OneKey');
+    check('the network took it but the answer was lost: followed, not a failure', !!(await until(async () => /Done — the swap went through/.test(await panel()), 30000)) && (await c('window.__sent.length')) === 2, (await panel()).slice(-160));
+    await c(`window.__lost=0; window.__sent=[]; true`);
+    await button('Close');
 
     // 4. Another receiver: the router pays only the signer, so the swap is off.
     await c(`document.querySelector('.br-receiver-toggle input').click(); true`);
@@ -210,12 +216,17 @@ app.whenReady().then(async () => {
       await c(`window.__quote=null; window.__hide=false; true`);
 
       // Not enough TRX for the fee.
-      await c(`window.__trx=100000; true`);
+      await c(`window.__trx=100000; window.__energy=-1; true`);
       await mount(USDT, TRX, '10');
       const poor = await openPanel();
       check('too little TRX for the fee: said, nothing to sign', /Not enough TRX for the network fee/.test(poor) && !(await has('Swap in OneKey')), poor.slice(-200));
       await button('Cancel');
-      await c(`window.__trx=null; true`);
+      await c(`window.__energy=500000; true`);
+      await mount(USDT, TRX, '10');
+      const staked = await openPanel();
+      check('…but with energy and bandwidth of its own the same account may swap', !/Not enough TRX/.test(staked) && (await has('Swap in OneKey')), staked.slice(-200));
+      await button('Cancel');
+      await c(`window.__trx=null; window.__energy=0; true`);
 
       // OneKey signs something else; OneKey is on another account; the network refuses it.
       await c(`window.__sent=[]; true`);

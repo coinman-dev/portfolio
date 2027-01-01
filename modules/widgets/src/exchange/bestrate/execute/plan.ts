@@ -32,12 +32,16 @@ export type StatusRef =
   | { kind: 'near'; depositAddress: string; depositMemo?: string }
   /** A Chainflip deposit channel (`block-Network-number`), followed until the payout. */
   | { kind: 'chainflip'; channel: string }
-  /** A swap within Tron signed in OneKey, followed by its transaction. */
-  | { kind: 'tron' }
+  /** A swap within Tron signed in OneKey, followed by its transaction; after `expires` (ms) the network no longer takes it. */
+  | { kind: 'tron'; expires?: number }
   /** A swap within Algorand signed in OneKey; after round `lastValid` the network no longer takes it. */
   | { kind: 'algorand'; lastValid: number }
-  /** A swap within TON signed in OneKey, followed by the hash of the signed message. */
-  | { kind: 'ton'; account: string; toWallet: string | null; min: string };
+  /**
+   * A swap within TON signed in OneKey, followed by the hash of the signed message.
+   * `attached`: coins sent along (they come back with the GRAM bought); `until`
+   * (ms): the wallet takes the message no later.
+   */
+  | { kind: 'ton'; account: string; toWallet: string | null; min: string; attached?: string; until?: number };
 
 type Hex = `0x${string}`;
 

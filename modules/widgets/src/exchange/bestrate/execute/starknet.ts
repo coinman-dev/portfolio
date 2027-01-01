@@ -244,7 +244,10 @@ async function simulateAt(
 
 /** The contract's own words from a Starknet error ("…('Token from balance is too low')"), else its first line. */
 export function readableReason(text: string): string {
-  const quoted = [...text.matchAll(/\('([^']+)'\)/g)].map((m) => m[1]);
+  const quoted = [...text.matchAll(/\('([^']+)'\)/g)]
+    .map((m) => m[1])
+    // Added by the network and the account around the contract's own words.
+    .filter((words) => !/^(ENTRYPOINT_FAILED|.*multicall-failed)$/.test(words));
   if (quoted.length) return quoted[quoted.length - 1];
   return text.split('\n')[0].slice(0, 200);
 }

@@ -177,8 +177,8 @@ app.whenReady().then(async () => {
     const old = { ...(await records())[0], id: 'old', status: 'pending', detail: undefined };
     await c(`window.__br.unmount(); localStorage.setItem('coinman.exchangeHistory', ${JSON.stringify(JSON.stringify([old]))}); true`);
     await mount('debridge');
-    const after = await until(async () => { const r = (await records())[0]; return r.status === 'failed' && r; }, 20000);
-    check('…and so does the history after a restart', !!after && after.detail === 'the swap transaction reverted', JSON.stringify((await records())[0]).slice(-120));
+    const after = await until(async () => { const r = (await records()).find((x) => x.id === 'old'); return r?.status === 'failed' && r; }, 20000);
+    check('…and so does the history after a restart', !!after && after.detail === 'the swap transaction reverted', JSON.stringify((await records()).find((x) => x.id === 'old')).slice(-120));
 
     // 7. Relay with an allowance given before names no approval.
     await c(`window.__allow='0xffffffffffff'; true`);

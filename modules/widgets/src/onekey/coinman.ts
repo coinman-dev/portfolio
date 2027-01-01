@@ -399,9 +399,11 @@ export function createOneKeyLink(options: OneKeyLinkOptions) {
     return result;
   }
 
-  async function invoke(calls: StarknetCall[]): Promise<string> {
+  /** Asks OneKey to send the calls from `account`, the one they were built and checked for; the page refuses another. */
+  async function invoke(account: string, calls: StarknetCall[]): Promise<string> {
     if (!status.starknet) throw new Error('OneKey is not connected.');
-    const params: InvokeParams = { accountAddress: status.starknet, executionRequest: { calls } };
+    if (status.starknet !== account) throw new Error('OneKey is on another account now. Open the swap again.');
+    const params: InvokeParams = { accountAddress: account, executionRequest: { calls } };
     const result = await request<{ transaction_hash?: string }>('starknet_requestAddInvokeTransaction', params);
     if (!result?.transaction_hash) throw new Error('OneKey returned no transaction hash.');
     return result.transaction_hash;

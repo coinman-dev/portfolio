@@ -79,7 +79,21 @@ app.whenReady().then(async () => {
     const ack = await c(`(function(){ var b=document.querySelector('.br-exec input[type=checkbox]'); if(!b) return false; b.click(); return true; })()`);
     if (ack) check('small amount: the loss checkbox had to be ticked first', true);
     await sleep(300);
-    await c(`[...document.querySelectorAll('.br-exec button')].find(x=>x.innerText.trim()==='Swap in OneKey').click()`);
+    // Another account chosen in OneKey after the swap was checked: it must not sign this one.
+    const press = (label) => c(`(function(){ var b=[...document.querySelectorAll('.br-exec button')].find(x=>x.innerText.trim()==='${label}'); if(!b||b.disabled) return false; b.click(); return true; })()`);
+    const OTHER = '0x0' + '123456789abcdef'.repeat(4) + '123';
+    await p(`window.__switchAccount('${OTHER}'); true`);
+    await until(async () => (await c('CoinmanOneKey.getStatus().starknet')) === OTHER, 30000);
+    await press('Swap in OneKey');
+    const other = await until(() => c(`(function(){ var m=document.querySelector('.br-exec'); return m && /another account now/.test(m.innerText) && m.innerText; })()`), 15000);
+    check('OneKey switched to another account: not asked to sign', !!other && (await p(`window.__mock.calls.filter(x=>x.type==='wallet_addInvokeTransaction').length`)) === 0);
+    await p(`window.__switchAccount('${account}'); true`);
+    await until(async () => (await c('CoinmanOneKey.getStatus().starknet')) === account, 30000);
+    await press('Try again');
+    await until(() => c(`[...document.querySelectorAll('.br-exec button')].some(x=>x.innerText.trim()==='Swap in OneKey')`), 60000);
+    if (ack) check('after a new quote the loss is agreed to anew', await c(`(function(){ var b=document.querySelector('.br-exec input[type=checkbox]'); var off=!!b && !b.checked && [...document.querySelectorAll('.br-exec button')].find(x=>x.innerText.trim()==='Swap in OneKey').disabled; if(b && !b.checked) b.click(); return off; })()`));
+    await sleep(300);
+    await press('Swap in OneKey');
     const pending = await until(() => c(`(function(){ var m=document.querySelector('.br-exec'); return m && /Waiting for Starknet/.test(m.innerText); })()`), 60000);
     check('OneKey got the request; the panel waits for the block', !!pending);
     const calls = await p(`JSON.stringify(window.__mock.calls.filter(x=>x.type==='wallet_addInvokeTransaction').map(x=>x.params))`);

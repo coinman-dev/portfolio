@@ -67,7 +67,7 @@ const STUB = `(function(){ var real=window.fetch.bind(window); window.__sent=[];
   var json=function(o,s){return new Response(JSON.stringify(o),{status:s||200,headers:{'content-type':'application/json'}});};
   window.__find=function(b,text,from){ var n=[].map.call(text,function(c){return c.charCodeAt(0);}); for(var i=from||0;i<b.length-n.length;i++){ if(n.every(function(x,k){return b[i+k]===x;})) return i; } return -1; };
   window.fetch=async function(i,o){ var u=typeof i==='string'?i:i.url;
-    if(/\\/v2\\/transactions$/.test(u)&&o&&o.method==='POST'){ window.__sent.push([].map.call(new Uint8Array(o.body),function(x){return x.toString(16).padStart(2,'0');}).join('')); return window.__refuse?json({message:'TransactionPool.Remember: overspend'},400):json({txId:'x'}); }
+    if(/\\/v2\\/transactions$/.test(u)&&o&&o.method==='POST'){ window.__sent.push([].map.call(new Uint8Array(o.body),function(x){return x.toString(16).padStart(2,'0');}).join('')); if(window.__lost){ window.__lost--; return json({message:'timeout'},504); } if(window.__twice) return json({message:'TransactionPool.Remember: transaction already in ledger: X'},400); return window.__refuse?json({message:'TransactionPool.Remember: overspend'},400):json({txId:'x'}); }
     if(u.indexOf('/v2/transactions/pending/')>=0){ window.__asked=u; return json(window.__pending||{'confirmed-round':1}); }
     if(window.__sim&&u.indexOf('/v2/transactions/simulate')>=0) return json(window.__sim);
     var r; if(u.indexOf('hayrouter.txnlab.dev')>=0){ var key=u+((o&&o.body)||''); if(!kept[key]){ var a=await real(i,o); if(!a.ok) return a; kept[key]=await a.text(); } r=new Response(kept[key],{status:200,headers:{'content-type':'application/json'}}); } else r=await real(i,o);
@@ -185,8 +185,11 @@ app.whenReady().then(async () => {
     await c(`window.__refuse=true; true`);
     await button('Try again'); await until(() => has('Swap in OneKey'), 60000); await button('Swap in OneKey');
     check('the network refuses: said so', !!(await until(async () => /did not take the transaction: .*overspend/.test(await panel()), 20000)), (await panel()).slice(-150));
-    await c(`window.__refuse=false; true`);
-    await button('Cancel');
+    await c(`window.__refuse=false; window.__sent=[]; window.__lost=1; window.__twice=true; true`);
+    await button('Try again'); await until(() => has('Swap in OneKey'), 60000); await button('Swap in OneKey');
+    check('the first node took it but its answer was lost: followed, not a failure', !!(await until(async () => /Done — the swap went through/.test(await panel()), 30000)) && (await c('window.__sent.length')) === 2, (await panel()).slice(-150));
+    await c(`window.__twice=false; window.__lost=0; true`);
+    await button('Close');
 
     }
     // 5. A token new to the account is added in the same signature.

@@ -52,6 +52,8 @@ export const TonPanel: React.FC<TonPanelProps> = (props) => {
   const prepare = useCallback(async (): Promise<void> => {
     setPhase('building');
     setError(null);
+    // Agreed to for the numbers shown then.
+    setAcceptLoss(false);
     const signal = abort.current.signal;
     try {
       const status = oneKeyLink.getStatus();
@@ -97,6 +99,9 @@ export const TonPanel: React.FC<TonPanelProps> = (props) => {
     setError(null);
     openOneKey();
     let sent: string | null = null;
+    // OneKey is asked now and gives the message five minutes.
+    const until = Date.now() + 6 * 60_000;
+    const status = current.status.kind === 'ton' ? { ...current.status, until } : current.status;
     try {
       sent = signedHash(await oneKeyLink.sendTon(current.account, current.messages));
       setHash(sent);
@@ -111,12 +116,12 @@ export const TonPanel: React.FC<TonPanelProps> = (props) => {
         min: current.toAmountMin,
         hash: sent,
         receiver: current.receiver,
-        statusRef: current.status,
+        statusRef: status,
       });
       diag('info', 'BESTRATE', `ton swap sent through OneKey: ${sent}`);
       setPhase('pending');
       const onUpdate = (d: Delivery) => !abort.current.signal.aborted && setNote(d.state === 'pending' ? d.detail ?? null : null);
-      const result = await watchDelivery(current.status, sent, onUpdate, abort.current.signal);
+      const result = await watchDelivery(status, sent, onUpdate, abort.current.signal);
       if (result.state === 'pending') return; // closed or slow: the history follows it
       void updateRecord(record, { status: result.state, detail: result.detail });
       if (result.state === 'done') {

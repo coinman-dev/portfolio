@@ -6,7 +6,8 @@ import { ExecPlan, StatusRef } from './execute/plan';
 import { RunProgress, RunStep } from './execute/run';
 import { watchDelivery } from './execute/status';
 import { readableReason, starknetTxState } from './execute/starknet';
-import { STARKNET_CHAIN_ID } from './catalog';
+import { tonNeverSent } from './execute/ton';
+import { STARKNET_CHAIN_ID, TON_CHAIN_ID } from './catalog';
 
 /**
  * Swaps sent from Best Rate, stored in data/exchange-history.json (newest
@@ -350,6 +351,11 @@ async function follow(record: SwapRecord, hash: string, signal: AbortSignal): Pr
         await updateRecord(record, { status: 'failed', detail: REVERTED });
         return;
       }
+    }
+    // Relay never hears of a deposit from TON that did not get there.
+    if (record.from.chainId === TON_CHAIN_ID && record.statusRef.kind === 'relay' && (await tonNeverSent(hash, record.createdAt + 6 * 60_000, signal).catch(() => false))) {
+      await updateRecord(record, { status: 'failed', detail: 'the wallet did not send it' });
+      return;
     }
     const result = await watchDelivery(record.statusRef, hash, () => undefined, signal);
     if (signal.aborted || result.state === 'pending') return;

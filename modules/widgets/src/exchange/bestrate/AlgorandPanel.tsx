@@ -59,6 +59,8 @@ export const AlgorandPanel: React.FC<AlgorandPanelProps> = (props) => {
   const prepare = useCallback(async (): Promise<void> => {
     setPhase('building');
     setError(null);
+    // Agreed to for the numbers shown then.
+    setAcceptLoss(false);
     const { signal } = abort.current;
     try {
       const status = oneKeyLink.getStatus();
@@ -104,7 +106,7 @@ export const AlgorandPanel: React.FC<AlgorandPanelProps> = (props) => {
     let sent: string | null = null;
     try {
       const answers = await oneKeyLink.signAlgorand(current.account, groupToSign(current));
-      sent = await sendAlgorandGroup(current, answers, signal);
+      sent = await sendAlgorandGroup(current, answers);
       setHash(sent);
       const record = recordOneKeySwap({
         provider: route.provider,

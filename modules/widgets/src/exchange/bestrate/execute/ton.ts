@@ -28,8 +28,8 @@ export const RELAY_TON_DEPOSITORY = '0:ab746b034ea036b7ac5147837a57827bd3917bc3f
 /** Jetton standard: a transfer order to one's own jetton wallet, and its arrival at another. */
 const OP_TRANSFER = 0x0f8a7ea5n;
 const OP_ARRIVAL = 0x178d4519n;
-/** Coins a swap may attach on top of the amount for the contracts' gas; most of it comes back. */
-const GAS_LIMIT = 1_500_000_000n;
+/** Coins a swap may attach on top of the amount for the contracts' gas; most of it comes back. A route in four parts takes up to about 2. */
+const GAS_LIMIT = 3_000_000_000n;
 /** OneKey takes up to four messages in a transaction. */
 const MAX_MESSAGES = 4;
 
@@ -204,9 +204,11 @@ async function checkMessages(built: Built, req: QuoteRequest, account: string, c
   const { messages } = built;
   if (!messages.length || messages.length > MAX_MESSAGES) throw new Error(tr('The service returned a transaction that cannot be read.'));
   const native = isNativeToken(req.fromChain, req.fromToken);
-  const attached = messages.reduce((sum, m) => sum + BigInt(m.amount), 0n);
-  if (attached > (native ? req.amount : 0n) + GAS_LIMIT || (native && attached < req.amount)) {
-    throw new Error(tr('The transaction is for another amount.'));
+  const attached = attachedTo(messages);
+  const gas = attached - (native ? req.amount : 0n);
+  if (native && gas < 0n) throw new Error(tr('The transaction is for another amount.'));
+  if (gas > GAS_LIMIT) {
+    throw new Error(tr('The route attaches {amount} GRAM for gas, more than is usual. Try another service or a smaller amount.', { amount: humanAmount(gas, 9) }));
   }
   if (coins < attached + 50_000_000n) {
     throw new Error(
@@ -233,7 +235,17 @@ async function checkMessages(built: Built, req: QuoteRequest, account: string, c
     order.uint(64);
     ordered += order.coins();
   }
-  if (!native && ordered !== req.amount) throw new Error(tr('The transaction is for another amount.'));
+  // The services count in floating point and in parts: a few last digits of a long amount may differ.
+  const slack = req.amount / 1_000_000_000_000n + 4n;
+  if (!native && (ordered > req.amount + slack || ordered < req.amount - slack)) throw new Error(tr('The transaction is for another amount.'));
+}
+
+const attachedTo = (messages: TonMessage[]) => messages.reduce((sum, m) => sum + BigInt(m.amount), 0n);
+
+/** At most 15 digits that matter, rounded down: all that a service counting in floating point can take exactly. */
+function short15(amount: bigint): bigint {
+  const extra = amount.toString().length - 15;
+  return extra > 0 ? (amount / 10n ** BigInt(extra)) * 10n ** BigInt(extra) : amount;
 }
 
 interface Outcome {
@@ -300,7 +312,7 @@ async function simulate(
   }
   const native = isNativeToken(req.fromChain, req.fromToken);
   const out = outcomeOf(body, account, toWallet);
-  const attached = built.messages.reduce((sum, m) => sum + BigInt(m.amount), 0n);
+  const attached = attachedTo(built.messages);
   const bad = (error: string, received?: bigint): TonSimulation => ({ supported: true, ok: false, received, error });
   if (!out.sent) return bad(tr('the wallet cannot send it — not enough GRAM for the amount and gas'));
   if (req.fromChain.id !== req.toChain.id) {
@@ -319,8 +331,9 @@ async function simulate(
 }
 
 /** Builds the swap with the service, checks what it asks to sign and dry-runs it. */
-export async function buildTonSwap(route: RankedRoute, req: QuoteRequest, account: string, signal: AbortSignal): Promise<TonSwapPlan> {
-  const crossChain = req.fromChain.id !== req.toChain.id;
+export async function buildTonSwap(route: RankedRoute, asked: QuoteRequest, account: string, signal: AbortSignal): Promise<TonSwapPlan> {
+  const crossChain = asked.fromChain.id !== asked.toChain.id;
+  const req = crossChain ? asked : { ...asked, amount: short15(asked.amount) };
   if (crossChain && !req.toAddress) throw new Error(tr('enter the {chain} receiver address', { chain: req.toChain.name }));
   const native = isNativeToken(req.fromChain, req.fromToken);
   const coins = await readTonCoins(account, signal);
@@ -349,20 +362,27 @@ export async function buildTonSwap(route: RankedRoute, req: QuoteRequest, accoun
     await checkMessages(built, req, account, coins.balance, signal);
     return { built, simulation: await simulate(built, req, account, toWallet, signal) };
   };
-  let { built, simulation } = await attempt(false);
+  let refused: unknown = null;
+  let plan = await attempt(false).catch((err) => {
+    if (signal.aborted || crossChain) throw err;
+    refused = err;
+    return null;
+  });
   let rerouted = false;
-  if (!crossChain && simulation.supported && !simulation.ok) {
-    // A leg through some in-between token often promises more and fails; the
-    // pair's own pools are the plain way. Without them the first answer stands.
+  if (!crossChain && (!plan || (plan.simulation.supported && !plan.simulation.ok))) {
+    // A leg through some in-between token often promises more and fails, or takes
+    // too much gas; the pair's own pools are the plain way. Without them the first answer stands.
     const second = await attempt(true).catch((err) => {
       if (signal.aborted) throw err;
       return null;
     });
     if (second?.simulation.ok) {
-      ({ built, simulation } = second);
+      plan = second;
       rerouted = true;
     }
   }
+  if (!plan) throw refused;
+  const { built, simulation } = plan;
   return {
     via: built.via,
     account,
@@ -383,7 +403,7 @@ export async function buildTonSwap(route: RankedRoute, req: QuoteRequest, accoun
     rerouted,
     status: built.requestId
       ? { kind: 'relay', requestId: built.requestId }
-      : { kind: 'ton', account, toWallet, min: built.toAmountMin.toString() },
+      : { kind: 'ton', account, toWallet, min: built.toAmountMin.toString(), attached: attachedTo(built.messages).toString() },
     builtAt: Date.now(),
   };
 }
@@ -393,20 +413,34 @@ export const signedHash = (boc: string): string => cellHash(parseBoc(boc));
 
 export type TonTxState = { state: 'pending' } | { state: 'done'; detail?: string } | { state: 'failed'; detail: string };
 
-/** One look at a sent swap: settled once the whole chain of transactions is in. */
-export async function tonTxState(hash: string, ref: Extract<StatusRef, { kind: 'ton' }>, signal: AbortSignal): Promise<TonTxState> {
+/** The chain of transactions a signed message started; undefined while the network has none. */
+async function traceOf(hash: string, signal: AbortSignal): Promise<any> {
   const bytes = hash.match(/../g)?.map((h) => parseInt(h, 16)) ?? [];
   const id = encodeURIComponent(btoa(String.fromCharCode(...bytes)));
   const body = await toncenter(`/v3/traces?msg_hash=${id}&include_actions=true`, null, signal);
-  const trace = body?.traces?.[0];
+  if (!Array.isArray(body?.traces)) throw new Error(tr('the TON node does not answer now'));
+  return body.traces[0];
+}
+
+/** Room for a wrong clock and an index that is behind. */
+const LATE_MS = 15 * 60_000;
+/** A message the wallet takes no later than `until` (ms) and that is not on the network long after that. */
+export const tonNeverSent = async (hash: string, until: number, signal: AbortSignal): Promise<boolean> =>
+  Date.now() > until + LATE_MS && !(await traceOf(hash, signal));
+
+/** One look at a sent swap: settled once the whole chain of transactions is in. */
+export async function tonTxState(hash: string, ref: Extract<StatusRef, { kind: 'ton' }>, signal: AbortSignal): Promise<TonTxState> {
+  const trace = await traceOf(hash, signal);
+  if (!trace && ref.until && Date.now() > ref.until + LATE_MS) return { state: 'failed', detail: tr('the time for this transaction has passed') };
   if (!trace || trace.is_incomplete || trace.trace_info?.trace_state === 'pending') return { state: 'pending' };
   const out = outcomeOf(trace, ref.account, ref.toWallet);
   if (!out.sent) return { state: 'failed', detail: tr('the wallet did not send it') };
-  if (ref.toWallet ? out.received === 0n : out.failedSwap) {
-    return { state: 'failed', detail: tr('the swap did not go through; TON contracts send the coins back, less the gas') };
-  }
-  if (ref.toWallet && out.received < big(ref.min)) {
-    return { state: 'done', detail: tr('only part of the route went through; the rest comes back to the wallet') };
-  }
-  return { state: 'done' };
+  // GRAM bought arrives together with the gas left over: the balance tells, as in the dry run.
+  // (`attached` is missing in records of older versions.)
+  const byBalance = !ref.toWallet && ref.attached != null;
+  const got = byBalance ? -out.spent : out.received;
+  const whole = byBalance ? got >= big(ref.min) - big(ref.attached) : ref.toWallet ? got >= big(ref.min) : !out.failedSwap;
+  if (whole) return { state: 'done' };
+  if (got > 0n) return { state: 'done', detail: tr('only part of the route went through; the rest comes back to the wallet') };
+  return { state: 'failed', detail: tr('the swap did not go through; TON contracts send the coins back, less the gas') };
 }

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { BrToken, QuoteRequest, RouteQuote } from './types';
 import { RankedRoute } from './search';
-import { TON_CHAIN_ID } from './catalog';
-import { amountUSD } from './providers/common';
+import { TON_CHAIN, TON_CHAIN_ID } from './catalog';
+import { amountUSD, sameAddress } from './providers/common';
 import { TENET_MESH } from './providers/tenet';
 import { readTonBalance, readTonCoins } from './execute/ton';
 import { NextSwap, SwapRecord, loadHistory, onHistoryChange, updateRecord } from './history';
@@ -10,7 +10,7 @@ import { formatAmount, formatDuration, formatUSD, shortAddress } from './format'
 import { useT } from './i18n';
 
 /** Coins a swap inside TON attaches for gas at most; most of it comes back. */
-const TON_GAS_NEEDED = 1_000_000_000n;
+const TON_GAS_NEEDED = 2_000_000_000n;
 const USDT_DECIMALS = 6;
 
 const lossOf = (inUSD: number, outUSD: number) => (inUSD > 0 && outUSD > 0 ? ((inUSD - outUSD) / inUSD) * 100 : 0);
@@ -206,7 +206,7 @@ export const TwoStepPanel: React.FC<PanelProps> = (props) => {
         {coins && !ready && (
           <div className="br-exec__sim is-bad">
             {short
-              ? t('The second step needs about 1 GRAM on the TON account for gas (most of it comes back); it has {amount}. Get a little GRAM first, for example 20 USDT through Relay.', {
+              ? t('The second step needs about 2 GRAM on the TON account for gas (most of it comes back); it has {amount}. Get a little GRAM first, for example 20 USDT through Relay.', {
                   amount: formatAmount(coins.balance, 9),
                 })
               : t('This TON account has not sent anything yet. Send any small amount from it in OneKey first, then swap here.')}
@@ -259,19 +259,35 @@ export const NextStepBar: React.FC<NextProps> = ({ onSwap }) => {
     const controller = new AbortController();
     const { signal } = controller;
     void (async () => {
-      const records = (await loadHistory()).filter(
+      const all = await loadHistory();
+      const records = all.filter(
         (r) => r.next && !r.next.closed && r.to.chainId === TON_CHAIN_ID && ['pending', 'done'].includes(r.status)
       );
       const steps: OpenStep[] = [];
+      const usdt = TENET_MESH[TON_CHAIN_ID].token;
       for (const record of records) {
         if (record.status === 'pending') {
           steps.push({ record, left: null });
           continue;
         }
-        const arrived = BigInt(record.to.expected);
+        // Less what was swapped since: other USDT on the account are not part of this.
+        const made = all.filter(
+          (r) =>
+            r.createdAt > record.createdAt &&
+            ['pending', 'done'].includes(r.status) &&
+            r.from.chainId === TON_CHAIN_ID &&
+            sameAddress(TON_CHAIN, r.from.address, usdt) &&
+            r.to.address === record.next!.token &&
+            sameAddress(TON_CHAIN, r.user, record.receiver)
+        );
+        const arrived = BigInt(record.to.expected) - made.reduce((sum, r) => sum + BigInt(r.from.amount), 0n);
+        if (arrived < 1_000_000n) {
+          if (made.every((r) => r.status === 'done')) void updateRecord(record, { next: { ...record.next!, closed: true } });
+          continue;
+        }
         // Toncenter can be a moment behind LayerZero: a fresh arrival counts as whole.
         const fresh = Date.now() - record.updatedAt < 60_000;
-        const held = await readTonBalance(false, TENET_MESH[TON_CHAIN_ID].token, record.receiver, signal).catch(() => arrived);
+        const held = await readTonBalance(false, usdt, record.receiver, signal).catch(() => arrived);
         if (signal.aborted) return;
         const left = held < arrived ? held : arrived;
         if (left < 1_000_000n && !fresh) {

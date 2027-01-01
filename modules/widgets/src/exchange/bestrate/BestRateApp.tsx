@@ -124,8 +124,8 @@ const networkName = accountNetworkName;
 
 /** STRK kept back by "Max" on Starknet for the network fee (a swap costs well under 1 STRK). */
 const STRK_FEE_RESERVE = 10n ** 18n;
-/** GRAM kept back by "Max": a swap attaches up to about 1 GRAM for gas and gets most of it back. */
-const GRAM_FEE_RESERVE = 1_200_000_000n;
+/** GRAM kept back by "Max": a swap attaches up to about 2 GRAM for gas and gets most of it back. */
+const GRAM_FEE_RESERVE = 2_200_000_000n;
 /** …and TRX for its swap's bandwidth and energy. */
 const TRX_FEE_RESERVE = 5_000_000n;
 /** …and ALGO for its group of transactions and a new token. */

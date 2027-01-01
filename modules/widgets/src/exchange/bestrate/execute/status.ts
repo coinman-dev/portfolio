@@ -81,7 +81,7 @@ async function checkOnce(ref: StatusRef, hash: string, signal: AbortSignal): Pro
       return cfg ? thorlikeTxStatus(cfg, hash, signal) : { state: 'pending' };
     }
     case 'tron':
-      return tronTxState(hash, signal);
+      return tronTxState(hash, signal, ref.expires);
     case 'algorand':
       return algorandTxState(hash, ref.lastValid, signal);
     case 'ton':

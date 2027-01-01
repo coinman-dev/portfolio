@@ -90,6 +90,8 @@ export const TronPanel: React.FC<TronPanelProps> = (props) => {
   const prepare = useCallback(async (): Promise<void> => {
     setPhase('building');
     setError(null);
+    // Agreed to for the numbers shown then.
+    setAcceptLoss(false);
     setMoved(false);
     setStep(0);
     try {
@@ -130,7 +132,7 @@ export const TronPanel: React.FC<TronPanelProps> = (props) => {
       for (let i = 0; i < permissions.length; i++) {
         setStep(i);
         setPhase('wallet');
-        const id = await sendTronStep(account, permissions[i], sign, signal);
+        const { id } = await sendTronStep(account, permissions[i], sign, signal);
         diag('info', 'BESTRATE', `tron ${permissions[i].kind} sent: ${id}`);
         setPhase('confirming');
         await waitTronTx(id, signal);
@@ -146,12 +148,15 @@ export const TronPanel: React.FC<TronPanelProps> = (props) => {
         current = fresh;
         if (fresh.steps.length !== 1 || !fresh.simulation.ok || fresh.toAmountMin < wanted) {
           setMoved(fresh.steps.length === 1 && !!fresh.simulation.ok);
+          setAcceptLoss(false);
           setPhase('review');
           return;
         }
       }
       setPhase('wallet');
-      sent = await sendTronStep(account, current.steps[current.steps.length - 1], sign, signal);
+      const swap = await sendTronStep(account, current.steps[current.steps.length - 1], sign, signal);
+      sent = swap.id;
+      const status = { kind: 'tron' as const, expires: swap.expires };
       setHash(sent);
       const record = recordOneKeySwap({
         provider: route.provider,
@@ -163,11 +168,11 @@ export const TronPanel: React.FC<TronPanelProps> = (props) => {
         expected: current.toAmount,
         min: current.toAmountMin,
         hash: sent,
-        statusRef: current.status,
+        statusRef: status,
       });
       diag('info', 'BESTRATE', `tron swap sent: ${sent}`);
       setPhase('pending');
-      const result: Delivery = await watchDelivery(current.status, sent, () => undefined, signal);
+      const result: Delivery = await watchDelivery(status, sent, () => undefined, signal);
       if (result.state === 'pending') return; // closed or slow: the history follows it
       void updateRecord(record, { status: result.state, detail: result.detail });
       if (result.state === 'done') setPhase('done');
@@ -266,7 +271,7 @@ export const TronPanel: React.FC<TronPanelProps> = (props) => {
             <div>
               <span className="br-muted">{t('Network fee')}</span>
               <strong>{t('about {amount} TRX', { amount: formatAmount(plan.cost, SUN) })}</strong>
-              <span className="br-muted">{t('less if the account has energy; you have {amount} TRX', { amount: formatAmount(plan.trx, SUN) })}</span>
+              <span className="br-muted">{t('with the energy and bandwidth of the account counted; you have {amount} TRX', { amount: formatAmount(plan.trx, SUN) })}</span>
             </div>
           </div>
         )}

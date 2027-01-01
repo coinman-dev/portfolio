@@ -102,7 +102,7 @@ async function flow() {
   const start = () => until(() => c(`(function(){ var b=document.querySelector('.br-two button'); if(!b||b.disabled) return false; b.click(); return true; })()`), 45000);
   await mount('50000');
   check('with both wallets the two steps can start', !!(await start()), await c(`(document.querySelector('.br-two')||{}).innerText||''`));
-  const poor = await until(() => c(`(function(){ var t=(document.querySelector('.br-two-panel')||{}).innerText||''; return /needs about 1 GRAM|has not sent anything/.test(t)&&t; })()`), 20000);
+  const poor = await until(() => c(`(function(){ var t=(document.querySelector('.br-two-panel')||{}).innerText||''; return /needs about 2 GRAM|has not sent anything/.test(t)&&t; })()`), 20000);
   check('a TON account without gas: said before the first step, which stays closed', !!poor && (await c(`[...document.querySelectorAll('.br-two-panel button')].find(b=>/Start with step 1/.test(b.innerText)).disabled`)), (poor || '').slice(-330));
   await c(`[...document.querySelectorAll('.br-two-panel button')].find(b=>/Cancel/.test(b.innerText)).click(); true`);
   // The same with an account that can.

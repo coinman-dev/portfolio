@@ -3,7 +3,6 @@ import { QuoteRequest } from '../types';
 import { SUN_ROUTER, SunRoute, TRX, abiAddress, sunRoute, sunSwapData } from '../providers/sunswap';
 import { bytesToHex, hexToBytes, tronToHex } from '../../approvals/codec';
 import { tr } from '../i18n';
-import type { StatusRef } from './plan';
 
 /**
  * Swaps within Tron signed in OneKey, through the CoinMan page in its browser.
@@ -261,7 +260,6 @@ export interface TronSwapPlan {
   cost: bigint;
   trx: bigint;
   builtAt: number;
-  status: StatusRef;
 }
 
 const approveData = (amount: bigint): Hex => encodeFunctionData({ abi: ABI, functionName: 'approve', args: [abiAddress(PERMIT2), amount] });
@@ -331,6 +329,13 @@ async function routerShare(energy: number, signal: AbortSignal): Promise<number>
   return energy - theirs;
 }
 
+/** What the account has for free or staked: energy, and bandwidth of either kind (a transaction takes all of its bytes from one). */
+async function ownResources(account: string, signal: AbortSignal) {
+  const r = await trongrid('/wallet/getaccountresource', { address: hex(account) }, signal).catch(() => null);
+  const left = (limit: unknown, used: unknown) => Math.max(0, Number(limit ?? 0) - Number(used ?? 0));
+  return { energy: left(r?.EnergyLimit, r?.EnergyUsed), staked: left(r?.NetLimit, r?.NetUsed), free: left(r?.freeNetLimit, r?.freeNetUsed) };
+}
+
 /** What a permission costs when its dry run does not say (energy). */
 const TYPICAL_PERMISSION = 45_000;
 const TYPICAL_SWAP = 300_000;
@@ -343,11 +348,12 @@ const TYPICAL_SWAP = 300_000;
 export async function buildTronSwap(req: QuoteRequest, account: string, signal: AbortSignal): Promise<TronSwapPlan> {
   if (req.toAddress !== account) throw new Error(tr('a swap within {chain} is paid to the same account', { chain: req.toChain.name }));
   const token = req.fromToken.address;
-  const [route, trx, permissions, params] = await Promise.all([
+  const [route, trx, permissions, params, own] = await Promise.all([
     sunRoute(req, signal),
     readTronBalance(TRX, account, signal),
     token === TRX ? Promise.resolve([]) : missingPermissions(account, token, req.amount, signal),
     trongrid('/wallet/getchainparameters', {}, signal).catch(() => null),
+    ownResources(account, signal),
   ]);
   const balance = token === TRX ? trx : await readTronBalance(token, account, signal);
   if (balance < req.amount) throw new Error(tr('not enough {symbol} in the wallet', { symbol: req.fromToken.symbol }));
@@ -357,7 +363,7 @@ export async function buildTronSwap(req: QuoteRequest, account: string, signal: 
   const price = (key: string, fallback: number) => Number((params?.chainParameter ?? []).find((p: any) => p.key === key)?.value ?? fallback);
   const [energyPrice, bytePrice] = [price('getEnergyFee', 100), price('getTransactionFee', 1000)];
   let energy = 0;
-  let size = 0;
+  let burned = 0;
   let simulation: TronSimulation = { ok: null };
   for (const step of steps) {
     // Dry-run what does not wait for a step before it: the swap does, and Tether's approval after a reset.
@@ -376,7 +382,10 @@ export async function buildTronSwap(req: QuoteRequest, account: string, signal: 
       if (tried && !tried.ok) throw new Error(tr('the permission for the token does not go through: {error}', { error: tried.error ?? '' }));
       energy += tried?.energy || TYPICAL_PERMISSION;
     }
-    size += step.data.length / 2 + 220 + EXTRA_BYTES;
+    const size = step.data.length / 2 + 220 + EXTRA_BYTES;
+    if (own.staked >= size) own.staked -= size;
+    else if (own.free >= size) own.free -= size;
+    else burned += size;
   }
   return {
     account,
@@ -386,31 +395,74 @@ export async function buildTronSwap(req: QuoteRequest, account: string, signal: 
     via: route.via,
     steps,
     simulation,
-    cost: BigInt(Math.ceil(energy * energyPrice + size * bytePrice)),
+    cost: BigInt(Math.ceil(Math.max(0, energy - own.energy) * energyPrice + burned * bytePrice)),
     trx,
     builtAt: Date.now(),
-    status: { kind: 'tron' },
   };
 }
 
 /* ---------- signing and sending ---------- */
 
+const BROADCAST_TRIES = 5;
+
+/**
+ * Hands the signed bytes to the network. When an answer is lost the network may
+ * have taken them all the same: then it is not called a failure, and the id tells.
+ */
+async function broadcast(transaction: string): Promise<void> {
+  let lost = false;
+  for (let attempt = 1; ; attempt++) {
+    let refusal: string;
+    try {
+      const res = await fetch(`${TRONGRID}/wallet/broadcasthex`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ transaction }),
+        // Signed already: closing the window does not take it back.
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (res.ok) {
+        const sent = await res.json();
+        if (sent?.result || sent?.code === 'DUP_TRANSACTION_ERROR') return;
+        const text = /^[0-9a-f]+$/i.test(String(sent?.message ?? '')) ? new TextDecoder().decode(hexToBytes(sent.message)) : String(sent?.message ?? '');
+        refusal = tr('the Tron network did not take the transaction: {reason}', { reason: `${sent?.code ?? ''} ${text}`.trim() });
+        if (lost) return;
+        throw new Refused(refusal);
+      }
+      if (res.status >= 500) lost = true;
+      refusal = tr('the Tron node does not answer now ({status})', { status: res.status });
+    } catch (err) {
+      if (err instanceof Refused) throw err;
+      lost = true;
+      refusal = tr('the Tron node does not answer now ({status})', { status: '—' });
+    }
+    if (attempt >= BROADCAST_TRIES) {
+      if (lost) return;
+      throw new Error(refusal);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 900 * attempt));
+  }
+}
+class Refused extends Error {}
+
 /**
  * One step: the transaction is built now, OneKey signs it, and the bytes built
- * here go to the network with that signature. Returns the transaction's id.
+ * here go to the network with that signature. Returns the transaction's id and
+ * the time (ms) after which the network no longer takes it.
  */
 export async function sendTronStep(
   account: string,
   step: TronStep,
   sign: (transaction: TronTransaction) => Promise<{ signature: string; txID?: string; rawDataHex?: string }>,
   signal: AbortSignal
-): Promise<string> {
+): Promise<{ id: string; expires: number }> {
   const ref = await blockRef(signal);
+  const expires = ref.time + TRON_TX_TTL_S * 1000;
   const transaction = buildTransaction(
     { owner: account, contract: step.contract, data: step.data, value: step.value, feeLimit: step.feeLimit },
     ref,
     Date.now(),
-    ref.time + TRON_TX_TTL_S * 1000
+    expires
   );
   const signed = await sign(transaction);
   if ((signed.txID && signed.txID.toLowerCase() !== transaction.txID) || (signed.rawDataHex && signed.rawDataHex.toLowerCase() !== transaction.raw_data_hex)) {
@@ -419,23 +471,24 @@ export async function sendTronStep(
   const signature = signed.signature.replace(/^0x/, '').toLowerCase();
   if (!/^[0-9a-f]{130}$/.test(signature)) throw new Error(tr('OneKey returned no signature. Nothing was sent.'));
   const whole = bytesToHex(Uint8Array.from([...bytes(1, hexToBytes(transaction.raw_data_hex)), ...bytes(2, hexToBytes(signature))]));
-  const sent = await trongrid('/wallet/broadcasthex', { transaction: whole }, signal);
-  if (!sent?.result && sent?.code !== 'DUP_TRANSACTION_ERROR') {
-    const text = /^[0-9a-f]+$/i.test(String(sent?.message ?? '')) ? new TextDecoder().decode(hexToBytes(sent.message)) : String(sent?.message ?? '');
-    throw new Error(tr('the Tron network did not take the transaction: {reason}', { reason: `${sent?.code ?? ''} ${text}`.trim() }));
-  }
-  return transaction.txID;
+  await broadcast(whole);
+  return { id: transaction.txID, expires };
 }
+
+/** Room for a wrong clock and a node that is behind. */
+const LATE_MS = 15 * 60_000;
 
 export interface TronTxState {
   state: 'pending' | 'done' | 'failed';
   detail?: string;
 }
 
-/** Whether a sent transaction is in a block, and how it ended. */
-export async function tronTxState(id: string, signal: AbortSignal): Promise<TronTxState> {
+/** Whether a sent transaction is in a block, and how it ended; one not there long after `expires` never will be. */
+export async function tronTxState(id: string, signal: AbortSignal, expires?: number): Promise<TronTxState> {
   const info = await trongrid('/wallet/gettransactioninfobyid', { value: id.replace(/^0x/, '') }, signal);
-  if (!info?.id) return { state: 'pending' };
+  if (!info?.id) {
+    return expires && Date.now() > expires + LATE_MS ? { state: 'failed', detail: tr('the time for this transaction has passed') } : { state: 'pending' };
+  }
   const result = String(info.receipt?.result ?? (info.result === 'FAILED' ? 'FAILED' : 'SUCCESS'));
   if (result === 'SUCCESS') return { state: 'done' };
   return { state: 'failed', detail: revertText(String(info.contractResult?.[0] ?? ''), result) };
