@@ -36,7 +36,7 @@ export interface HaystackTxn {
   signed: Uint8Array | null;
 }
 
-const NAMES: Record<string, string> = { tinyman: 'Tinyman', pact: 'Pact', humble: 'Humble', folks: 'Folks', algofi: 'Algofi', xalgo: 'xALGO', talgo: 'tALGO' };
+const NAMES: Record<string, string> = { tinyman: 'Tinyman', pact: 'Pact', humble: 'Humble', folks: 'Folks', xalgo: 'xALGO', talgo: 'tALGO' };
 
 export async function haystackQuote(
   req: QuoteRequest,
@@ -51,7 +51,9 @@ export async function haystackQuote(
     toASAID: String(assetId(req.toToken.address)),
     amount: req.amount.toString(),
     type: 'fixed-input',
-    disabledProtocols: '',
+    // Algofi closed in 2023; the router asks 0.01 ALGO on top of the amount for each of
+    // its pools, and a payment of anything but the exact amount is refused here.
+    disabledProtocols: 'algofi',
     maxGroupSize: '16',
     maxDepth: '4',
     ...(owner ? { address: owner.account, optIn: String(owner.addsToken), slippage: String(req.slippageBps / 100) } : {}),
