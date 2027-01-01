@@ -742,9 +742,14 @@ export const RU: Record<string, string> = {
     'нет (комиссии пулов уже в цене); только внутри TON — обмен здесь через OneKey',
   'the amount is over its current limit': 'сумма больше его текущего лимита',
   'Relay API key': 'API-ключ Relay',
-  'From dashboard.relay.link — lifts its quote limit': 'С dashboard.relay.link — снимает лимит на котировки',
-  'Relay limits quotes without an API key: wait a minute, or add a free key in Best Rate settings (gear)':
-    'Relay ограничивает котировки без API-ключа: подождите минуту или добавьте бесплатный ключ в настройках Best Rate (шестерёнка)',
+  'Built in, shared by all users; your own from dashboard.relay.link has its own limit':
+    'Уже встроен, один на всех; у своего с dashboard.relay.link отдельный лимит',
+  'the built-in Relay key no longer works: add your own free key in Best Rate settings (gear)':
+    'встроенный ключ Relay больше не работает: добавьте свой бесплатный в настройках Best Rate (шестерёнка)',
+  'Relay has switched this network off for now': 'Relay временно отключил эту сеть',
+  'failed; Relay tries again or refunds': 'не прошло; Relay попробует ещё раз или вернёт деньги',
+  'Relay limits quotes by the built-in key, shared by all users: wait a minute, or add your own free key in Best Rate settings (gear)':
+    'У встроенного ключа Relay общий на всех лимит, сейчас он исчерпан: подождите минуту или добавьте свой бесплатный ключ в настройках Best Rate (шестерёнка)',
   'Relay did not accept the API key: check it in Best Rate settings (gear)':
     'Relay не принял API-ключ: проверьте его в настройках Best Rate (шестерёнка)',
   // Swaps from TON signed in OneKey

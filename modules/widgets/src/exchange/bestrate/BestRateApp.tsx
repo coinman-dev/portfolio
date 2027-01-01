@@ -941,7 +941,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                 <input
                   className="br-input"
                   type="password"
-                  placeholder={t('From dashboard.relay.link — lifts its quote limit')}
+                  placeholder={t('Built in, shared by all users; your own from dashboard.relay.link has its own limit')}
                   value={settings.relayApiKey ?? ''}
                   onChange={(e) => update({ relayApiKey: e.target.value })}
                 />

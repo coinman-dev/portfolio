@@ -4,7 +4,7 @@ import { RankedRoute } from '../search';
 import { getJson, isNativeToken } from '../providers/common';
 import { DLN_SOURCE, allowedContracts } from './contracts';
 import { receiverBytes } from './address';
-import { relayHeaders, relayRefusal, relayRequestBody } from '../providers/relay';
+import { relayQuote } from '../providers/relay';
 import { socketQuoteUrl } from '../providers/socket';
 import { kyberBuildUrl, kyberRoutesUrl } from '../providers/kyberswap';
 import { debridgeChainId, debridgeCreateTxUrl } from '../providers/debridge';
@@ -131,38 +131,27 @@ function baseFields(route: RankedRoute, req: QuoteRequest) {
 }
 
 async function relayPlan(route: RankedRoute, req: QuoteRequest, signal: AbortSignal): Promise<ExecPlan> {
-  const body = await getJson('https://api.relay.link/quote', {
-    method: 'POST',
-    signal,
-    headers: relayHeaders(req),
-    body: JSON.stringify(relayRequestBody(req, req.fromAddress!, req.toAddress!)),
-  }).catch((err) => {
-    throw relayRefusal(err, req);
-  });
-  if (body.details?.recipient && !same(body.details.recipient, req.toAddress)) fail('Relay quoted a different receiver');
-  const items = (body.steps ?? []).flatMap((step: any) => (step.items ?? []).map((item: any) => ({ step, item })));
-  if (items.some(({ step }: any) => step.kind !== 'transaction')) fail('this Relay route needs a signature — use relay.link');
-  const approvals = items.filter(({ step }: any) => step.id === 'approve');
-  const mains = items.filter(({ step }: any) => step.id !== 'approve');
+  const { details, steps, requestId } = await relayQuote(req, req.fromAddress!, req.toAddress!, signal);
+  if (details.recipient && !same(details.recipient, req.toAddress)) fail('Relay quoted a different receiver');
+  if (steps.some((step) => step.kind !== 'transaction')) fail('this Relay route needs a signature — use relay.link');
+  const approvals = steps.filter((step) => step.id === 'approve');
+  const mains = steps.filter((step) => step.id !== 'approve');
   if (mains.length !== 1) fail('Relay returned {count} transactions; expected one', { count: mains.length });
-  const main = mains[0];
-  const data = main.item.data;
+  const { data } = mains[0];
   if (Number(data.chainId) !== req.fromChain.id) fail('Relay transaction is for another chain');
   let spender: Hex | undefined;
   if (approvals.length) {
-    const decoded = decodeFunctionData({ abi: APPROVE_ABI, data: approvals[0].item.data.data });
+    const decoded = decodeFunctionData({ abi: APPROVE_ABI, data: approvals[0].data.data });
     spender = decoded.args[0] as Hex;
   }
-  const requestId =
-    main.step.requestId ?? new URLSearchParams(String(main.item.check?.endpoint ?? '').split('?')[1] ?? '').get('requestId');
   if (!requestId) fail('Relay did not return a request id to track');
   return {
     ...baseFields(route, req),
     spender,
     tx: { to: data.to, data: data.data, value: BigInt(data.value ?? 0) },
     extraValue: 0n,
-    toAmount: BigInt(body.details.currencyOut.amount),
-    toAmountMin: BigInt(body.details.currencyOut.minimumAmount ?? body.details.currencyOut.amount),
+    toAmount: BigInt(details.currencyOut.amount),
+    toAmountMin: BigInt(details.currencyOut.minimumAmount ?? details.currencyOut.amount),
     status: { kind: 'relay', requestId },
   };
 }

@@ -1,6 +1,7 @@
 import { StatusRef } from './plan';
 import { thorlikeConfig, thorlikeTxStatus } from '../providers/thorlike';
 import { acrossStatusUrl } from '../providers/across';
+import { relayStatus } from '../providers/relay';
 import { nearStatus } from '../providers/near';
 import { chainflipStatus } from '../providers/chainflip';
 import { tonTxState } from './ton';
@@ -29,14 +30,8 @@ async function checkOnce(ref: StatusRef, hash: string, signal: AbortSignal): Pro
   switch (ref.kind) {
     case 'none':
       return { state: 'done' };
-    case 'relay': {
-      const body = await json(`https://api.relay.link/intents/status?requestId=${ref.requestId}`, signal);
-      const status = String(body.status ?? '').toLowerCase();
-      if (status === 'success') return { state: 'done' };
-      if (status === 'refund' || status === 'refunded') return { state: 'refunded', detail: body.details };
-      if (status === 'failure') return { state: 'failed', detail: body.details };
-      return { state: 'pending', detail: status };
-    }
+    case 'relay':
+      return relayStatus(ref.requestId, signal);
     case 'debridge': {
       const body = await json(`https://dln.debridge.finance/v1.0/dln/order/${ref.orderId}/status`, signal);
       const status = String(body.status ?? '');

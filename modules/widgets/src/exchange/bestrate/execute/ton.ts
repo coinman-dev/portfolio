@@ -3,7 +3,7 @@ import { tonAccount } from '../catalog';
 import { tonFriendly } from '../../../onekey/networks';
 import type { TonMessage } from '../../../onekey/protocol';
 import { baseUnits, getJson, humanAmount, isNativeToken, sameAddress } from '../providers/common';
-import { relayHeaders, relayRefusal, relayRequestBody } from '../providers/relay';
+import { relayQuote } from '../providers/relay';
 import { coffeeRoute, coffeeTransactions, dedustQuote, dedustTransactions } from '../providers/tondex';
 import { tr } from '../i18n';
 import { addressSlice, cellHash, parseBoc, reader } from './boc';
@@ -174,22 +174,11 @@ async function buildDedust(req: QuoteRequest, account: string, signal: AbortSign
 
 async function buildRelay(req: QuoteRequest, account: string, signal: AbortSignal): Promise<Built> {
   if (!isNativeToken(req.fromChain, req.fromToken)) throw new NoRoute(tr('Relay takes only GRAM from TON'));
-  const body = await getJson('https://api.relay.link/quote', {
-    method: 'POST',
-    signal,
-    headers: relayHeaders(req),
-    body: JSON.stringify(relayRequestBody(req, account, req.toAddress!)),
-  }).catch((err) => {
-    throw relayRefusal(err, req);
-  });
-  const details = body.details;
-  if (!details?.currencyOut?.amount) throw new NoRoute(tr('no route'));
+  const { details, steps, requestId } = await relayQuote(req, account, req.toAddress!, signal);
   if (!details.recipient || !sameAddress(req.toChain, details.recipient, req.toAddress!)) {
     throw new Error(tr('Relay quoted a different receiver'));
   }
-  const steps = (body.steps ?? []) as any[];
-  const sent = steps.flatMap((s) => (s.items ?? []).flatMap((i: any) => i?.data?.messages ?? []));
-  const requestId = String(steps[0]?.requestId ?? '');
+  const sent = steps.flatMap((s) => s.data?.messages ?? []);
   if (steps.length !== 1 || steps[0].kind !== 'transaction' || sent.length !== 1 || !/^0x[0-9a-f]{64}$/i.test(requestId)) {
     throw new Error(tr('The service returned a transaction that cannot be read.'));
   }
