@@ -12,8 +12,9 @@ Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
 swap.coffee, DeDust и Tenet (USDT0), а также ссылка на LlamaSwap для обменов
 внутри одной EVM-сети.
 
-Сети и монеты: EVM-сети, Solana, Tron, Sui, Starknet и TON, а также нативные
-BTC, DASH, ZEC, LTC, DOGE, BCH и XRP.
+Сети и монеты: EVM-сети, Solana, Tron, Sui, Starknet, TON, Cardano, Aptos,
+Stellar и Cosmos Hub (ATOM), а также нативные BTC, DASH, ZEC, LTC, DOGE, BCH и
+XRP.
 
 Переключатель **RU / EN** вверху меняет язык модуля.
 
@@ -84,8 +85,8 @@ Dogecoin, Bitcoin Cash и XRP. Чтобы сохранить адрес, вве�
   внутри Starknet (AVNU, Fibrous) и из TON (swap.coffee, DeDust, Relay)
   подписываются в OneKey — см. [Кошельки → OneKey](08-wallets.md#onekey).
 - **Отправка из своего кошелька** — для монет без подключения кошелька (BTC,
-  DASH, ZEC, LTC, DOGE, BCH, XRP) и для Chainflip: вы отправляете их на
-  показанный адрес, с memo, если он указан. Кнопка **Депозит** — см. ниже.
+  DASH, ZEC, LTC, DOGE, BCH, XRP, ADA, APT, XLM, ATOM), а также для NEAR Intents
+  и Chainflip: вы отправляете их на показанный адрес, с memo, если он указан. Кнопка **Депозит** — см. ниже.
 - **У самого сервиса** — сервис открывается с заполненной парой: во вкладке
   CoinMan (CoW Swap, Jumper — отмечены →) или на его сайте в браузере
   (отмечены ↗).
@@ -133,6 +134,21 @@ BSC тоже подписываются здесь; пока сеть отпра
 После отправки введите идентификатор транзакции (txid) и нажмите
 **Отправил — следить за обменом**: депозит появится в истории, и программа
 будет следить за ним там.
+
+### NEAR Intents
+
+**Депозит** на маршруте NEAR Intents спрашивает адрес возврата и выдаёт адрес
+для этого обмена. Так можно менять любую монету, которую знает NEAR Intents, в
+том числе ADA, APT и XLM. Без ключа сервис берёт 0,25%.
+
+- **Stellar**: отправляйте с показанным memo, тип — **текст**; без него депозит
+  пропадёт. Чтобы получить USDC в Stellar, сначала добавьте USDC в своём
+  кошельке; новому счёту нужен хотя бы 1 XLM. CoinMan проверит это до выдачи
+  адреса. Счета бирж не принимаются.
+- **Cardano**: только адреса, которые начинаются с `addr1`.
+
+**ATOM** идёт через THORChain: вставьте memo в поле memo своего кошелька Cosmos
+точно как показано.
 
 ### Chainflip
 

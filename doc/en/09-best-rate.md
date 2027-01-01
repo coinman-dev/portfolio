@@ -11,8 +11,9 @@ Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
 swap.coffee, DeDust and Tenet (USDT0), plus a LlamaSwap link for swaps within
 one EVM network.
 
-Networks and coins: EVM networks, Solana, Tron, Sui, Starknet and TON, and
-native BTC, DASH, ZEC, LTC, DOGE, BCH and XRP.
+Networks and coins: EVM networks, Solana, Tron, Sui, Starknet, TON, Cardano,
+Aptos, Stellar and Cosmos Hub (ATOM), and native BTC, DASH, ZEC, LTC, DOGE, BCH
+and XRP.
 
 The **RU / EN** switch at the top changes the module's language.
 
@@ -84,8 +85,9 @@ The routes are grouped:
   within Starknet (AVNU, Fibrous) and from TON (swap.coffee, DeDust, Relay) are
   signed in OneKey — see [Wallets → OneKey](08-wallets.md#onekey).
 - **Send from your own wallet** — for coins without a wallet connection (BTC,
-  DASH, ZEC, LTC, DOGE, BCH, XRP) and for Chainflip: you send them to the
-  address shown, with the memo when there is one. Button **Deposit** — see below.
+  DASH, ZEC, LTC, DOGE, BCH, XRP, ADA, APT, XLM, ATOM) and for NEAR Intents and
+  Chainflip: you send them to the address shown, with the memo when there is
+  one. Button **Deposit** — see below.
 - **On the service's site** — the service opens with the pair filled in: in
   its tab in CoinMan (CoW Swap, Jumper — marked →) or on its website in the
   browser (marked ↗).
@@ -132,6 +134,21 @@ Important:
 
 After sending, type the transaction id (txid) and click **I sent it — follow
 the swap**: the deposit is added to History and followed there.
+
+### NEAR Intents
+
+**Deposit** on a NEAR Intents route asks for a refund address, then gives an
+address for this swap. It works for every coin NEAR Intents swaps and is the way
+to swap ADA, APT and XLM. Without a key the service keeps 0.25%.
+
+- **Stellar**: send with the memo shown, of type **text** — without it the
+  deposit is lost. To receive USDC on Stellar, add USDC in your wallet first;
+  a new account needs at least 1 XLM. CoinMan checks both before it gives an
+  address. Exchange accounts are not accepted.
+- **Cardano**: only addresses that start with `addr1`.
+
+**ATOM** goes through THORChain: put the memo in the memo field of your Cosmos
+wallet exactly as shown.
 
 ### Chainflip
 
