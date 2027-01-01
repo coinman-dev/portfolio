@@ -1,13 +1,13 @@
 # Best Rate
 
-**Exchange → Best Rate** asks 24 exchange and bridge services at once and
+**Exchange → Best Rate** asks 25 exchange and bridge services at once and
 shows their offers side by side, best first.
 
 ![Best Rate](../images/en/best-rate.png)
 
 Services: LI.FI, Bungee/Socket, Relay, KyberSwap, CoW Protocol, deBridge,
-NEAR Intents, Maya Protocol, THORChain, Across, SushiSwap, Velora, Jupiter,
-Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
+NEAR Intents, Maya Protocol, THORChain, Chainflip, Across, SushiSwap, Velora,
+Jupiter, Cetus, Mayan, Layerswap, Rhino.fi, AVNU, Fibrous, Ekubo, STON.fi,
 swap.coffee, DeDust and Tenet (USDT0), plus a LlamaSwap link for swaps within
 one EVM network.
 
@@ -84,8 +84,8 @@ The routes are grouped:
   within Starknet (AVNU, Fibrous) and from TON (swap.coffee, DeDust, Relay) are
   signed in OneKey — see [Wallets → OneKey](08-wallets.md#onekey).
 - **Send from your own wallet** — for coins without a wallet connection (BTC,
-  DASH, ZEC, LTC, DOGE, BCH, XRP): you send them to the network's vault with
-  the memo shown. Button **Deposit** — see below.
+  DASH, ZEC, LTC, DOGE, BCH, XRP) and for Chainflip: you send them to the
+  address shown, with the memo when there is one. Button **Deposit** — see below.
 - **On the service's site** — the service opens with the pair filled in: in
   its tab in CoinMan (CoW Swap, Jumper — marked →) or on its website in the
   browser (marked ↗).
@@ -132,6 +132,26 @@ Important:
 
 After sending, type the transaction id (txid) and click **I sent it — follow
 the swap**: the deposit is added to History and followed there.
+
+### Chainflip
+
+Chainflip swaps BTC, SOL, TRX, USDT on Tron and a few coins of Ethereum,
+Arbitrum and BNB Chain. The quote takes 0.15%: 0.10% of the network and 0.05% of
+the broker that opens the deposit address.
+
+1. Click **Deposit**, check the refund address and choose how far the price may
+   fall before the coins are returned.
+2. Click **Get the deposit address**. It is shown only after the Chainflip
+   network itself confirms the address, the receiver, the refund address and the
+   minimum price (usually half a minute). If anything differs, CoinMan refuses
+   and shows nothing to send to.
+3. Send exactly the amount shown, once, within the time shown, with a normal
+   network fee: coins confirmed after the address closes are lost. No memo is
+   needed.
+4. Click **I sent it — follow the swap**.
+
+Large amounts also get a route **in parts**: a few minutes longer, usually a
+slightly better price.
 
 ### Sending from Dash Core
 
@@ -182,6 +202,8 @@ The **⚙** button opens the settings:
   fee and is required for private swaps.
 - **Relay API key** — Relay gives only a few quotes in a row without a key; a
   key from dashboard.relay.link lifts that limit.
+- **Chainflip broker API key** — not required: CoinMan has one built in. Your
+  own free key from chainflip-broker.io is used instead when you paste it here.
 
 ## Also check on their own sites
 
