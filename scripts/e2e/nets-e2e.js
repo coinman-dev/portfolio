@@ -131,6 +131,10 @@ app.whenReady().then(async () => {
     await sleep(900); await shot('nets-3-receiver');
     await c(`document.querySelector('.br-receiver-toggle input').click(); true`);
     check('unticked: back to the OneKey address', !!(await until(() => c(`window.__to[window.__to.length-1]==='${all.ton}'`), 20000)));
+    // Cardano → Stellar: both addresses come from OneKey, nothing to type.
+    await pair(`{ chainId: 30000000000008, token: 'ada' }`, `{ chainId: 30000000000010, token: 'xlm' }`);
+    const newNets = await until(() => c(`(function(){ var b=document.querySelector('.br-wallet'), l=document.querySelector('.br-receiver-line__addr'); return b && l && { from: b.innerText.replace(/\\s+/g,''), to: l.textContent, fields: document.querySelectorAll('.br-address').length }; })()`), 30000);
+    check('Cardano → Stellar: the OneKey addresses are used', !!newNets && newNets.from.includes(all.cardano.slice(0, 12)) && newNets.to === all.stellar && newNets.fields === 0, JSON.stringify(newNets));
     // Within Starknet the swap pays the signing account: another receiver must block it.
     await pair(`{ chainId: 30000000000006, token: '0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d' }`, `{ chainId: 30000000000006, token: '0x053c91253bc9682c04929ca02ed00b3e423f6710d2ee7e0d5ebb06f3ecf368a8' }`);
     await until(() => c(`(function(){ var b=document.querySelector('.br-receiver-toggle input'); if(!b) return false; b.click(); return true; })()`));
