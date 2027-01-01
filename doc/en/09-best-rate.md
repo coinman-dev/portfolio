@@ -231,8 +231,12 @@ The **⚙** button opens the settings:
   it.
 - **NEAR Intents API key** — a key from partners.near-intents.org lowers its
   fee and is required for private swaps.
-- **Relay API key** — Relay gives only a few quotes in a row without a key; a
-  key from dashboard.relay.link lifts that limit.
+- **Relay API key** — not required: CoinMan has one built in, but all users
+  share its limit of 50 quotes a minute. With your own key the limit is yours
+  alone. To get a free one: sign in at
+  dashboard.relay.link, open **Apps**, click **Create an App**, name it and copy
+  the key from **API keys**. The key is like a password: it stays on your
+  computer, do not share it.
 - **Chainflip broker API key** — not required: CoinMan has one built in. Your
   own free key from chainflip-broker.io is used instead when you paste it here.
 
