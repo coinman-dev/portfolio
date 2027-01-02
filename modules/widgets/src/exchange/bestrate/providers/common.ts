@@ -103,6 +103,11 @@ export function sourceCoinUSD(req: QuoteRequest): number {
   return req.fromChain.id === req.toChain.id && isNativeToken(req.toChain, req.toToken) ? req.toToken.priceUSD : 0;
 }
 
+/** A shielded Zcash address (u1…) is given: only NEAR Intents pays to one or takes it for a refund. */
+export function refuseShielded(req: QuoteRequest): void {
+  if (req.toAddress?.startsWith('u1') && req.toChain.type === 'UTXO') throw new NoRoute(tr('does not pay to shielded Zcash addresses'));
+}
+
 /** Plain decimal string for site links: 1000.5 rather than 1.0005e3. */
 export function humanAmount(amount: bigint, decimals: number): string {
   const base = 10n ** BigInt(decimals);

@@ -97,7 +97,7 @@ export async function checkDelivery(ref: StatusRef, hash: string, signal: AbortS
     case 'chainflip':
       return chainflipStatus(ref.channel, signal);
     case 'near': {
-      const { status } = await nearStatus(ref.depositAddress, ref.depositMemo, signal);
+      const { status } = await nearStatus(ref.depositAddress, ref.depositMemo, signal, ref.keyless);
       if (status === 'SUCCESS') return { state: 'done' };
       if (status === 'REFUNDED') return { state: 'refunded' };
       if (status === 'FAILED') return { state: 'failed' };

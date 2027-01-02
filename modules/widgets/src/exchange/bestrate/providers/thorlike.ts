@@ -1,5 +1,5 @@
 import { BrChain, BrToken, FeeLine, NoRoute, Provider, QuoteRequest, Reliability, RouteQuote, SiteLink } from '../types';
-import { amountUSD, isNativeToken, receiverOf, toUnits } from './common';
+import { amountUSD, isNativeToken, receiverOf, refuseShielded, toUnits } from './common';
 import { BCH_CHAIN_ID, COSMOS_CHAIN_ID, DASH_CHAIN_ID, DOGE_CHAIN_ID, LTC_CHAIN_ID, XRP_CHAIN_ID } from '../catalog';
 import { intlLocale, subSwaps, tr } from '../i18n';
 
@@ -237,6 +237,7 @@ const from1e8 = (amount: bigint, decimals: number) =>
   decimals >= 8 ? amount * 10n ** BigInt(decimals - 8) : amount / 10n ** BigInt(8 - decimals);
 
 async function fetchQuote(cfg: ThorLikeConfig, req: QuoteRequest, streaming: boolean, signal: AbortSignal): Promise<any> {
+  refuseShielded(req);
   const [fromAsset, toAsset] = await Promise.all([
     assetOf(cfg, req.fromChain, req.fromToken, signal),
     assetOf(cfg, req.toChain, req.toToken, signal),

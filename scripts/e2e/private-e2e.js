@@ -83,7 +83,7 @@ app.whenReady().then(async () => {
     check('checkbox "Private swap" is on', box && box.checked && /Private swap/.test(box.text), JSON.stringify(box));
     const hint = await c(`(document.querySelector('.br-private .br-warn')||{}).innerText || ''`);
     check('no key: hint points to partners.near-intents.org and the settings', /partners\.near-intents\.org/.test(hint) && /settings/.test(hint), hint);
-    const explain = await c(`(document.querySelector('.br-private__notes .br-muted')||{}).innerText || ''`);
+    const explain = await c(`(document.querySelectorAll('.br-private__notes .br-muted')[1]||{}).innerText || ''`);
     check('explains what stays public', /stay public/.test(explain), explain.slice(0, 80));
     let fails = await failures();
     check('no key: NEAR reason asks for the key', /NEAR Intents: private swaps need a NEAR Intents API key/.test(fails), JSON.stringify(fails).slice(0, 400) + ' HEAD ' + (await c(`(document.querySelector('.br-results')||{}).innerText`)).slice(0, 400));

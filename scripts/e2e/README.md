@@ -26,6 +26,7 @@ Tauri, OneKey or Dash Core, and drive Best Rate and the wallet windows.
     ./node_modules/.bin/electron core-e2e.js     # ranking, prices, receivers, searches that end
     ./node_modules/.bin/electron evmsend-e2e.js  # EVM swaps after signing: silent nodes, cancel, speed-up, revert
     ./node_modules/.bin/electron deposit-e2e.js  # deposits by hand: deadlines, fees, Electrum, history
+    ./node_modules/.bin/electron zcash-e2e.js   # private swap through a shielded Zcash address, both steps
     ./node_modules/.bin/electron history-e2e.js  # real finished transfers of every service, Excel and CSV export
     ./node_modules/.bin/electron follow-e2e.js   # outcomes of OneKey swaps in the history, the second of two swaps
     ./node_modules/.bin/electron modal-e2e.js    # every window fits at every size

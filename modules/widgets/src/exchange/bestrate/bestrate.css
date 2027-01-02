@@ -1164,6 +1164,12 @@
   white-space: nowrap;
 }
 
+.br-wallet-row__note {
+  display: block;
+  color: var(--br-muted);
+  font-size: 11px;
+}
+
 .br-wallet-row__addr {
   color: var(--br-muted);
   font-size: 12px;

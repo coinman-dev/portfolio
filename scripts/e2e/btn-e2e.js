@@ -38,7 +38,7 @@ app.whenReady().then(async () => {
   const c = (js) => cm.webContents.executeJavaScript(js);
   const shot = async (name) => fs.writeFileSync(path.join(__dirname, 'shots', name + '.png'), (await cm.webContents.capturePage()).toPNG());
   const geom = () => c(`(function(){ var b=document.querySelector('.br-wallet'); var r=b.getBoundingClientRect(); var n=b.querySelector('.br-wallet__net'); var a=b.querySelector('.br-wallet__addr'); var k=b.querySelector('.br-wallet__caret'); return JSON.stringify({ text: b.innerText.replace(/\\s+/g,' ').trim(), netLeft: n ? Math.round(n.getBoundingClientRect().left - r.left) : null, addrGapToCaret: a ? Math.round(k.getBoundingClientRect().left - a.getBoundingClientRect().right) : null }); })()`).then(JSON.parse);
-  const store = { 'coinman.wallets': JSON.stringify([{ id: 'w1', addedAt: 1, name: 'OneKey', address: '0x000000000000000000000000000000000000dEaD', chainId: 1 }]), 'coinman.activeWallet': 'w1',
+  const store = { 'coinman.wallets': JSON.stringify([{ id: 'w1', addedAt: 1, name: 'OneKey', address: '0x000000000000000000000000000000000000dEaD', chainId: 1 }, { id: 'w2', addedAt: 2, name: 'OneKey Desktop', address: '0x1111111254EEB25477B68fb85Ed929f73A960582', chainId: 1 }]), 'coinman.activeWallet': 'w1',
     'coinman.saved-addresses': JSON.stringify({ addresses: [{ key: 'ltc', address: 'LWHyvr3h1cBi3yTd5SY93qfJDKTjDV83LN', label: '' }], use: { ltc: 'LWHyvr3h1cBi3yTd5SY93qfJDKTjDV83LN' } }) };
   try {
     await cm.loadURL(`http://127.0.0.1:${PORT}/saved-chooser.html?store=` + encodeURIComponent(JSON.stringify(store)));
@@ -48,6 +48,12 @@ app.whenReady().then(async () => {
     check('EVM wallet: network name on the left', !!g1 && /^Ethereum (только просмотр )?0x/.test(g1.text) && g1.netLeft < 30, JSON.stringify(g1));
     check('EVM wallet: address pushed to the right, next to the caret', !!g1 && g1.addrGapToCaret >= 0 && g1.addrGapToCaret <= 12, JSON.stringify(g1));
     await sleep(1500); await shot('btn-1-evm');
+    // The list: "view only" is whole, under the name, and nothing sticks out of the row.
+    await c(`document.querySelector('.br-wallet').click(); true`);
+    const rows = JSON.parse(await until(() => c(`(function(){ var l=[...document.querySelectorAll('.br-wallet-row')].filter(r=>r.querySelector('.br-wallet-row__note')); return l.length>1&&JSON.stringify(l.map(function(r){ var n=r.querySelector('.br-wallet-row__note'), b=n.getBoundingClientRect(), a=r.querySelector('.br-wallet-row__addr').getBoundingClientRect(), o=r.getBoundingClientRect(); return { text:n.innerText, whole:n.scrollWidth<=n.clientWidth&&b.right<=a.left&&b.bottom<=o.bottom, fits:r.scrollWidth<=r.clientWidth }; })); })()`)) || '[]');
+    check('the wallet list: "view only" is seen whole', rows.length === 2 && rows.every((r) => r.text === 'только просмотр' && r.whole && r.fits), JSON.stringify(rows));
+    await sleep(500); await shot('btn-3-list');
+    await c(`document.querySelector('.br-wallet').click(); true`);
     await c(`window.__br.unmount ? window.__br.unmount() : (document.getElementById('br').innerHTML=''); true`);
     await c(`window.__br = CoinmanExchangeBestRate.mount({ container: document.getElementById('br'), initialSettings: { bestRate: { lang: 'ru', from: { chainId: 30000000000002, token: 'ltc' }, to: { chainId: 1, token: '0x0000000000000000000000000000000000000000' }, amount: '1' } } }); true`);
     const g2 = await until(async () => { const g = await geom(); return /Litecoin/.test(g.text) && g; }, 30000);

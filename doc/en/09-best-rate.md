@@ -202,9 +202,37 @@ signing and sends it only after you confirm.
 
 ## Private swap
 
-**Private swap** under the addresses leaves only routes that hide which
-deposit paid for which payout. Today that is NEAR Intents (NEAR Confidential
-Intents).
+**Private swap** under the addresses keeps only routes that hide which deposit
+paid for which payout. There are two: through Zcash and NEAR Confidential Intents.
+
+### Through Zcash
+
+No key is needed. You need a Zcash wallet of your own that shows a shielded
+address (it starts with `u1`) and can send from its shielded balance.
+
+1. Choose the coins and the amount. The same coin can be on both sides: that
+   moves it to a fresh address. The **Private through Zcash** card shows the
+   loss of both swaps together, usually 1–1.5%.
+2. **Two steps** → paste the `u1` address → **Start with step 1**. Send the
+   coins to the address shown and press **I sent it — follow the swap**. The ZEC
+   arrive on your shielded address.
+3. Wait a day or longer. The second step stays above the routes, also after a
+   restart.
+4. **Step 2** → the amount (a part is fine), a **fresh** address for the coins
+   and a `u1` address for a refund, better not the one of step 1. Send the ZEC
+   from the shielded balance.
+
+- What is hidden is that the swaps belong together. Each one by itself is seen:
+  its amount, addresses and time. Close amounts, a short pause or an address you
+  have used before give the link away.
+- During the pause only you hold the coins. For the minutes of each swap they are
+  with NEAR Intents, and a delay there cannot be ruled out.
+- NEAR Intents can tie the swaps together by the same `u1` address and by your IP
+  address; Tor helps against the latter. Your API key is not sent with them.
+- The price of ZEC can move during the pause.
+- `data/exchange-history.json` keeps both swaps and the link between them.
+
+### NEAR Confidential
 
 - It needs a NEAR Intents API key: get one at partners.near-intents.org and
   paste it in the settings (**⚙**).

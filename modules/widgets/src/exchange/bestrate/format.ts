@@ -1,6 +1,7 @@
 import { isAddress } from 'viem';
 import { algorandBytes, isBech32, isStellarAccount, tonAccount } from './catalog';
 import { CHECKSUMS } from './checksum';
+import { isShieldedZcash } from './unified';
 import { BrChain, ChainType } from './types';
 import { tr } from './i18n';
 
@@ -88,7 +89,7 @@ const ADDRESS_PATTERNS: Record<ChainType, RegExp> = {
 /** UTXO chains each have their own format; the family pattern above is Bitcoin's. */
 const UTXO_PATTERNS: Record<string, RegExp> = {
   btc: ADDRESS_PATTERNS.UTXO,
-  // Transparent addresses only: the swap services cannot pay shielded ones.
+  // Transparent ones; shielded u1… addresses are read in isAddressFor (NEAR Intents alone pays them).
   zec: /^t[13][1-9A-HJ-NP-Za-km-z]{33}$/,
   dash: /^[X7][1-9A-HJ-NP-Za-km-z]{33}$/,
   ltc: /^(ltc1[0-9a-z]{25,87}|[LM3][1-9A-HJ-NP-Za-km-z]{25,34})$/,
@@ -115,6 +116,7 @@ export function isAddressFor(chain: BrChain, address: string): boolean {
   if (chain.type === 'CARDANO') return ADDRESS_PATTERNS.CARDANO.test(value) && isBech32(value, 'addr');
   if (chain.type === 'COSMOS') return ADDRESS_PATTERNS.COSMOS.test(value) && isBech32(value, 'cosmos');
   const key = addressKey(chain);
+  if (key === 'zec' && value.startsWith('u1')) return isShieldedZcash(value);
   return (UTXO_PATTERNS[key] ?? ADDRESS_PATTERNS[chain.type]).test(value) && (CHECKSUMS[key]?.(value) ?? true);
 }
 

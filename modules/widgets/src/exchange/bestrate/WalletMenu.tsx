@@ -175,11 +175,13 @@ export function WalletMenu({ shown, oneKey, pairNetworks, dash, pairDash, saved,
               onClick={() => pickWallet(w)}
             >
               <span className={`br-dot${w.connected ? ' is-good' : ''}`} />
-              <span className="br-wallet-row__name">{w.name}</span>
-              <span className="br-mono br-wallet-row__addr">{w.address ? shortAddress(w.address) : '—'}</span>
-              <span className="br-wallet-row__state">
-                {w.selected ? '✓' : !w.connected ? t('view only') : ''}
+              <span className="br-wallet-row__name">
+                {w.name}
+                {/* Under the name: beside the address there is room for the check mark only. */}
+                {!w.connected && <span className="br-wallet-row__note">{t('view only')}</span>}
               </span>
+              <span className="br-mono br-wallet-row__addr">{w.address ? shortAddress(w.address) : '—'}</span>
+              <span className="br-wallet-row__state">{w.selected ? '✓' : ''}</span>
             </button>
           ))}
           <button

@@ -55,14 +55,23 @@ export interface SwapRecord {
   outcome?: SwapOutcome;
   /** The first of two swaps: what to do with the USDT once they are on TON. */
   next?: NextSwap;
+  /** The second of two swaps: the id of the first one's record. */
+  stepOf?: string;
 }
 
 /** The second swap still to be made, offered in Best Rate until it is done or put away. */
 export interface NextSwap {
+  /** Through the user's own shielded Zcash address; otherwise through USDT on TON. */
+  kind?: 'zcash';
   token: string;
   symbol: string;
   /** The suggested part, when swapping all at once moves the price. */
   part?: string;
+  /** Where the wanted coin is, when that is not TON. */
+  chainId?: number;
+  chainName?: string;
+  /** The address the coins of the first swap came from (its refund address). */
+  sentFrom?: string;
   closed?: boolean;
 }
 
@@ -290,6 +299,8 @@ export function recordDeposit(input: {
   statusRef: StatusRef;
   /** 'deposit': `hash` is the deposit address (sent by hand, no transaction ID given). */
   step?: 'swap' | 'deposit';
+  next?: NextSwap;
+  stepOf?: string;
 }): SwapRecord {
   const record: SwapRecord = {
     // Sent from the user's own wallet, outside the app: no sender to show.
@@ -297,6 +308,8 @@ export function recordDeposit(input: {
     receiver: input.req.toAddress ?? '',
     txs: [{ step: input.step ?? 'swap', hash: input.hash }],
     statusRef: input.statusRef,
+    ...(input.next ? { next: input.next } : {}),
+    ...(input.stepOf ? { stepOf: input.stepOf } : {}),
   };
   void updateRecord(record, {});
   return record;

@@ -346,20 +346,20 @@ let currentKey: string | undefined;
 export function setNearApiKey(key: string | undefined): void {
   currentKey = key?.trim() || undefined;
 }
-const keyHeader = (): Record<string, string> => (currentKey ? { 'x-api-key': currentKey } : {});
+const keyHeader = (keyless?: boolean): Record<string, string> => (currentKey && !keyless ? { 'x-api-key': currentKey } : {});
 
 /** Tells 1Click the deposit went out: optional, speeds the swap up. */
-export async function nearSubmitDeposit(depositAddress: string, txHash: string, memo?: string): Promise<void> {
+export async function nearSubmitDeposit(depositAddress: string, txHash: string, memo?: string, keyless?: boolean): Promise<void> {
   await fetch(`${ONE_CLICK}/deposit/submit`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...keyHeader() },
+    headers: { 'content-type': 'application/json', ...keyHeader(keyless) },
     body: JSON.stringify({ txHash, depositAddress, ...(memo ? { memo } : {}) }),
   }).catch(() => undefined);
 }
 
-/** 1Click's status of a deposit address. */
-export async function nearStatus(depositAddress: string, memo: string | undefined, signal: AbortSignal) {
+/** 1Click's status of a deposit address; `keyless`: asked without the user's key, which would tell whose it is. */
+export async function nearStatus(depositAddress: string, memo: string | undefined, signal: AbortSignal, keyless?: boolean) {
   const query = new URLSearchParams({ depositAddress, ...(memo ? { depositMemo: memo } : {}) });
-  const body = await getJson(`${ONE_CLICK}/status?${query}`, { signal, headers: keyHeader() });
+  const body = await getJson(`${ONE_CLICK}/status?${query}`, { signal, headers: keyHeader(keyless) });
   return { status: String(body.status ?? ''), details: body.swapDetails };
 }

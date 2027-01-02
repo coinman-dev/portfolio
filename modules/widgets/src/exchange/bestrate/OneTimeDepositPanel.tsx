@@ -1,14 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { diag } from '../../diag';
-import { QuoteRequest } from './types';
-import { RankedRoute } from './search';
+import { QuoteRequest, RouteQuote } from './types';
 import { amountUSD, humanAmount } from './providers/common';
 import { nearDeposit, nearSubmitDeposit } from './providers/near';
 import { chainflipDeposit, chainflipScanUrl } from './providers/chainflip';
 import { openExternal } from '../../earn/openExternal';
 import { formatAmount, formatDuration, formatUSD, isAddressFor, addressName } from './format';
 import { intlLocale, useT } from './i18n';
-import { recordDeposit, updateRecord } from './history';
+import { NextSwap, recordDeposit, updateRecord } from './history';
 import { Delivery, watchDelivery } from './execute/status';
 import { StatusRef } from './execute/plan';
 
@@ -47,10 +46,16 @@ interface OneTimeDeposit {
 }
 
 interface Props {
-  route: RankedRoute;
+  route: RouteQuote;
   req: QuoteRequest;
   /** The sender address the form already has (a wallet, a typed or saved one); refunds go there. */
   refundGuess?: string;
+  /** One of two swaps in a row: what comes next, or the record of the first. */
+  next?: NextSwap;
+  stepOf?: string;
+  title?: string;
+  /** What to mind when sending, above the address. */
+  notice?: string;
   onClose: () => void;
 }
 
@@ -63,7 +68,9 @@ interface Props {
  */
 export const OneTimeDepositPanel: React.FC<Props> = (props) => {
   const [{ route, req }] = useState(() => ({ route: props.route, req: props.req }));
-  const { onClose } = props;
+  const { onClose, next, stepOf, title, notice } = props;
+  // The two halves of a private way are not tied together by the user's own key.
+  const keyless = !!stepOf || next?.kind === 'zcash';
   const chainflip = route.provider === 'chainflip';
   const service = chainflip ? 'Chainflip' : 'NEAR Intents';
   const t = useT();
@@ -144,10 +151,10 @@ export const OneTimeDepositPanel: React.FC<Props> = (props) => {
   const follow = () => {
     if (!deposit) return;
     const hash = txid.trim();
-    if (hash && !deposit.channel) void nearSubmitDeposit(deposit.address, hash, deposit.memo);
+    if (hash && !deposit.channel) void nearSubmitDeposit(deposit.address, hash, deposit.memo, keyless);
     const statusRef: StatusRef = deposit.channel
       ? { kind: 'chainflip', channel: deposit.channel }
-      : { kind: 'near', depositAddress: deposit.address, depositMemo: deposit.memo, deadline: deposit.deadline };
+      : { kind: 'near', depositAddress: deposit.address, depositMemo: deposit.memo, deadline: deposit.deadline, ...(keyless ? { keyless } : {}) };
     const record = recordDeposit({
       provider: route.provider,
       providerName: route.providerName,
@@ -158,6 +165,8 @@ export const OneTimeDepositPanel: React.FC<Props> = (props) => {
       hash: hash || deposit.address,
       step: hash ? 'swap' : 'deposit',
       statusRef,
+      next: next && { ...next, sentFrom: refund.trim() },
+      stepOf,
     });
     setFollowing(true);
     void watchDelivery(statusRef, hash, setDelivery, watch.current.signal).then((result) => {
@@ -178,6 +187,7 @@ export const OneTimeDepositPanel: React.FC<Props> = (props) => {
       <div className="br-modal__panel br-exec br-deposit" onMouseDown={(e) => e.stopPropagation()}>
         <div className="br-modal__head">
           <h3>
+            {title && `${title} · `}
             {route.providerName} · {req.fromToken.symbol} → {req.toToken.symbol}
           </h3>
           <button type="button" className="br-icon-btn" aria-label={t('Close')} onClick={onClose}>
@@ -192,6 +202,8 @@ export const OneTimeDepositPanel: React.FC<Props> = (props) => {
             )}
           </div>
         )}
+
+        {notice && <div className="br-exec__sim">{notice}</div>}
 
         {!deposit && (
           <>

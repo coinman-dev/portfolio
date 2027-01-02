@@ -29,7 +29,7 @@ export type StatusRef =
   /** A LayerZero message, followed by the source transaction. */
   | { kind: 'layerzero' }
   /** A NEAR Intents (1Click) deposit address, followed until the payout. */
-  | { kind: 'near'; depositAddress: string; depositMemo?: string; /** When it closes (ms). */ deadline?: number }
+  | { kind: 'near'; depositAddress: string; depositMemo?: string; /** When it closes (ms). */ deadline?: number; /** One half of a private way: never asked about with the user's key. */ keyless?: boolean }
   /** A Chainflip deposit channel (`block-Network-number`), followed until the payout. */
   | { kind: 'chainflip'; channel: string }
   /** A swap within Tron signed in OneKey, followed by its transaction; after `expires` (ms) the network no longer takes it. */

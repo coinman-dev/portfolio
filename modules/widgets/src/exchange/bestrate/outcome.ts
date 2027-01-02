@@ -160,7 +160,7 @@ async function byService(record: SwapRecord, hash: string, signal: AbortSignal):
       return { outTx: text(mine[0]?.id), received: coins(mine), refundTx: text(back[0]?.id), refunded: coins(back) };
     }
     case 'near': {
-      const { details } = await nearStatus(ref.depositAddress, ref.depositMemo, signal);
+      const { details } = await nearStatus(ref.depositAddress, ref.depositMemo, signal, ref.keyless);
       const last = (list: any[] | undefined) => text(list?.[list.length - 1]?.hash);
       const paid = record.status === 'done';
       return {

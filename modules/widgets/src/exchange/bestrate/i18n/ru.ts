@@ -737,6 +737,83 @@ export const RU: Record<string, string> = {
   'deposit address': 'адрес депозита',
   'NEAR Intents did not accept the API key: check it in Best Rate settings (gear)':
     'NEAR Intents не принял API-ключ: проверьте его в настройках Best Rate (шестерёнка)',
+  // Private swap through the user's shielded Zcash address
+  'Private through Zcash': 'Приватно через Zcash',
+  'two swaps with a pause; in between the coins are on your own shielded address':
+    'два обмена с паузой; между ними монеты лежат на вашем скрытом адресе',
+  'no API key needed': 'API-ключ не нужен',
+  'Shows both steps before anything is sent': 'Покажет оба шага до отправки',
+  '{amount} {symbol} → ≈ {zec} ZEC to your shielded address':
+    '{amount} {symbol} → ≈ {zec} ZEC на ваш скрытый адрес',
+  'A pause: the longer, the harder it is to put the two swaps together':
+    'Пауза: чем она длиннее, тем труднее связать два обмена',
+  'ZEC → {symbol} to a fresh address on {chain}': 'ZEC → {symbol} на новый адрес в сети {chain}',
+  'Both swaps together; network fees of your wallets are not in it':
+    'Оба обмена вместе; без сетевых комиссий ваших кошельков',
+  'The price of ZEC can move during the pause, either way.':
+    'За время паузы цена ZEC может измениться в любую сторону.',
+  'private through Zcash, step 1 of 2': 'приватно через Zcash, шаг 1 из 2',
+  'private through Zcash, step 2 of 2': 'приватно через Zcash, шаг 2 из 2',
+  'The ZEC arrive on your shielded address. Then wait: the second step stays above the routes until you make it.':
+    'ZEC придут на ваш скрытый адрес. Потом подождите: второй шаг будет ждать над списком маршрутов, пока вы его не сделаете.',
+  'you send to a deposit address from your wallet; the ZEC come to your shielded address':
+    'вы отправляете монеты из своего кошелька на адрес депозита; ZEC приходят на ваш скрытый адрес',
+  'a day or more later you send ZEC from the shielded balance; the coins come to a fresh address; quoted anew at that moment':
+    'через день или позже вы отправляете ZEC со скрытого баланса; монеты приходят на новый адрес; цена — на тот момент',
+  'Your shielded Zcash address': 'Ваш скрытый адрес Zcash',
+  'In your wallet: Zcash → Receive → the address that starts with u1. Not an exchange address.':
+    'В кошельке: Zcash → «Получить» → адрес, который начинается с u1. Не адрес биржи.',
+  'This address is from my own wallet, and the wallet can send from its shielded balance':
+    'Это адрес моего кошелька, и кошелёк умеет отправлять со скрытого баланса',
+  'What is hidden: the chain does not show that the two swaps belong together. What is not: each swap by itself, its amount and addresses. Close amounts, a short pause or a known receiver can give the link away. NEAR Intents holds the coins for the minutes of each swap; during the pause nobody but you does.':
+    'Скрыто: в блокчейне не видно, что эти два обмена связаны. Не скрыто: каждый обмен по отдельности, его сумма и адреса. Связь могут выдать близкие суммы, короткая пауза и известный получатель. На минуты каждого обмена монеты находятся у NEAR Intents, а во время паузы — только у вас.',
+  'Private through Zcash: step 1 of 2 is under way': 'Приватно через Zcash: идёт шаг 1 из 2',
+  '≈ {amount} ZEC are going to your shielded address {address}.':
+    '≈ {amount} ZEC идут на ваш скрытый адрес {address}.',
+  'Step 2 of 2: {amount} ZEC into {symbol} on a fresh address':
+    'Шаг 2 из 2: {amount} ZEC → {symbol} на новый адрес',
+  'The ZEC came {time} ago. Better wait a day at least: swaps close in time are easy to put together.':
+    'ZEC пришли {time} назад. Лучше подождать хотя бы день: обмены, близкие по времени, легко связать.',
+  'The ZEC came {time} ago. You can also swap them in parts, on different days.':
+    'ZEC пришли {time} назад. Можно обменять их и частями, в разные дни.',
+  'Step 2': 'Шаг 2',
+  'Put away; the ZEC stay in your wallet': 'Убрать; ZEC останутся в вашем кошельке',
+  'the list of networks is not loaded': 'список сетей не загрузился',
+  'How much ZEC to swap now': 'Сколько ZEC обменять сейчас',
+  '{amount} ZEC at most: a little is kept for the network fee. A part hides more than the whole; the rest waits here.':
+    'Не больше {amount} ZEC: немного остаётся на комиссию сети. Часть скрывает лучше, чем вся сумма; остаток подождёт здесь.',
+  'Fresh {name} address for the {symbol}': 'Новый адрес {name} для {symbol}',
+  'The coins of step 1 came from this very address: paying to it would show the link. Take another one.':
+    'С этого адреса ушли монеты в шаге 1: выплата на него покажет связь. Возьмите другой.',
+  'CoinMan knows this address as yours: it has been used, so it can lead to you. A new, empty address is better.':
+    'CoinMan знает этот адрес как ваш: им уже пользовались, он может привести к вам. Лучше новый, пустой адрес.',
+  'A new one, with no history. Funds sent to a wrong address cannot be recovered.':
+    'Новый, без истории. Монеты, отправленные на неверный адрес, вернуть нельзя.',
+  'Shielded Zcash address for a refund': 'Скрытый адрес Zcash для возврата',
+  'Your ZEC return here if the swap fails. Better another u1 address than in step 1: by the same one NEAR Intents can tell that both swaps are yours.':
+    'Сюда вернутся ZEC, если обмен не пройдёт. Лучше другой адрес u1, чем в шаге 1: по тому же NEAR Intents поймёт, что оба обмена ваши.',
+  'Use the same one': 'Взять тот же',
+  'The same as in step 1: the chain shows nothing, but NEAR Intents will see the link.':
+    'Тот же, что в шаге 1: в блокчейне ничего не видно, но NEAR Intents увидит связь.',
+  'loss of this step {loss}%': 'потеря этого шага {loss}%',
+  'Asking for the price…': 'Запрашиваю цену…',
+  'Only {time} since step 1. I understand that this makes the link easy to guess':
+    'После шага 1 прошло только {time}. Понимаю, что так связь легко угадать',
+  'I understand that this address can lead to me': 'Понимаю, что этот адрес может привести ко мне',
+  'Continue': 'Продолжить',
+  'Send from the shielded balance of your wallet, not from a transparent (t1) address. The deposit address itself is an open one: a warning of the wallet about that is normal.':
+    'Отправляйте со скрытого баланса кошелька, а не с открытого адреса (t1). Сам адрес депозита открытый: предупреждение кошелька об этом — это нормально.',
+  'This is an open (transparent) address: everybody sees what is on it. Take the one that starts with u1.':
+    'Это открытый (прозрачный) адрес: всем видно, что на нём лежит. Нужен тот, что начинается с u1.',
+  'Addresses that start with zs1 are out of use: take the one that starts with u1.':
+    'Адреса zs1 больше не используются: возьмите тот, что начинается с u1.',
+  'This u1 address has no shielded part: the coins would be seen by everybody. Take another one in your wallet.':
+    'В этом адресе u1 нет скрытой части: монеты были бы видны всем. Возьмите в кошельке другой.',
+  'Not a shielded Zcash address, or there is a typo in it.':
+    'Это не скрытый адрес Zcash, или в нём опечатка.',
+  'does not pay to shielded Zcash addresses': 'не платит на скрытые адреса Zcash',
+  'Through Zcash, no key needed: your coins become ZEC on your own shielded address, then, a day or more later, the wanted coin on a fresh address. The same coin can be on both sides.':
+    'Через Zcash, ключ не нужен: ваши монеты превращаются в ZEC на вашем скрытом адресе, а через день или позже — в нужную монету на новом адресе. Можно выбрать одну и ту же монету с обеих сторон.',
   // TON: STON.fi (Omniston), swap.coffee, DeDust; Relay's key
   'used for TON routes only': 'используется только для маршрутов с TON',
   'swaps within TON only': 'только обмены внутри TON',

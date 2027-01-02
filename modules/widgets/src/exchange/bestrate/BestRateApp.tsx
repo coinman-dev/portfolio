@@ -41,6 +41,8 @@ import { OneTimeDepositPanel } from './OneTimeDepositPanel';
 import { setNearApiKey } from './providers/near';
 import { isDepositChain, thorlikeConfig } from './providers/thorlike';
 import { HistoryPanel } from './HistoryPanel';
+import { ZcashCard, ZcashDeposit, ZcashFirstPanel, ZcashNextBar, ZcashSecondPanel } from './Zcash';
+import { ZEC_CHAIN_ID, ZcashWay, zcashFits, zcashQuote } from './providers/zcash';
 import { NextStepBar, SmallerAmount, TwoStepCard, TwoStepPanel, firstRequest, firstRoute } from './TwoStep';
 import { twoStepFits, twoStepQuote } from './providers/twostep';
 import { NextSwap, SwapRecord, resumePending } from './history';
@@ -153,6 +155,8 @@ interface BestRateSettings {
   chainflipKey?: string;
   /** Only routes that hide the deposit-payout link (NEAR Confidential Intents). */
   privateSwap?: boolean;
+  /** The shielded address of the way through Zcash. */
+  zcashShielded?: string;
   lang?: Lang;
 }
 
@@ -247,6 +251,11 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   /** Two swaps in a row (USDT to TON, then the coin there), beside the single routes. */
   const [twoStep, setTwoStep] = useState<{ quote: RouteQuote | null; note: string | null }>({ quote: null, note: null });
   const [twoStepOpen, setTwoStepOpen] = useState<RankedRoute | null>(null);
+  /** Private swap: the way through the user's shielded Zcash address. */
+  const [zcash, setZcash] = useState<{ way: ZcashWay | null; note: string | null }>({ way: null, note: null });
+  const [zcashOpen, setZcashOpen] = useState<ZcashWay | null>(null);
+  const [zcashSecond, setZcashSecond] = useState<{ record: SwapRecord; left: bigint } | null>(null);
+  const [zcashDeposit, setZcashDeposit] = useState<ZcashDeposit | null>(null);
   const [firstStep, setFirstStep] = useState<{ route: RankedRoute; req: QuoteRequest; next: NextSwap } | null>(null);
   /** With no route for the whole amount: the largest share of it that has one. */
   const [smaller, setSmaller] = useState<{ amount: bigint; route: RankedRoute } | null>(null);
@@ -284,6 +293,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   /** A deposit said to be sent is followed from here once its window is closed. */
   const closeDeposit = () => {
     setDepositing(null);
+    setZcashDeposit(null);
     void resumePending(followRef.current.signal);
   };
   const closeHistory = useCallback(() => {
@@ -459,6 +469,14 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   const addressOf = (chain?: BrChain) =>
     !chain ? undefined : chain.type === 'EVM' ? evmAddress : typedAddress(chain).trim() || undefined;
   const fromAddress = addressOf(fromChain);
+  /** Every address of the user on a chain that CoinMan has seen. */
+  const knownOn = (chain: BrChain): string[] =>
+    [
+      chain.type === 'EVM' ? evmAddress : undefined,
+      walletAddressOf(chain),
+      chain.type === 'EVM' ? undefined : ownTyped(chain),
+      ...myAddresses.addresses.filter((a) => a.key === addressKey(chain)).map((a) => a.address),
+    ].filter((a): a is string => !!a?.trim());
 
   useEffect(() => {
     setBalance(null);
@@ -565,7 +583,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
   setNearApiKey(settings.nearApiKey);
   const request: QuoteRequest | null = useMemo(() => {
     if (!fromChain || !toChain || !fromToken || !toToken || !amount) return null;
-    if (fromChain.id === toChain.id && fromToken.address.toLowerCase() === toToken.address.toLowerCase()) return null;
+    // The same coin on both sides makes sense only privately: to a fresh address through Zcash.
+    if (!settings.privateSwap && fromChain.id === toChain.id && fromToken.address.toLowerCase() === toToken.address.toLowerCase()) return null;
     return {
       fromChain,
       toChain,
@@ -611,6 +630,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
     setRoutes([]);
     setFailures([]);
     setTwoStep({ quote: null, note: null });
+    setZcash({ way: null, note: null });
     setSmaller(null);
     setSmallerPending(false);
     setSmallerBusy(null);
@@ -635,6 +655,13 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
         twoStepQuote(req, enabled, stop).then(
           (quote) => !controller.signal.aborted && setTwoStep({ quote, note: null }),
           (err) => !controller.signal.aborted && setTwoStep({ quote: null, note: String(err?.message ?? err) })
+        );
+      }
+      if (zcashFits(req) && enabled('near')) {
+        const stop = AbortSignal.any([controller.signal, AbortSignal.timeout(TWO_STEP_TIMEOUT_MS)]);
+        zcashQuote(req, chains.find((c) => c.id === ZEC_CHAIN_ID), stop).then(
+          (way) => !controller.signal.aborted && setZcash({ way, note: null }),
+          (err) => !controller.signal.aborted && setZcash({ way: null, note: String(err?.message ?? err) })
         );
       }
       void searchRoutes(req, enabled, controller.signal, (partial, left) => {
@@ -1207,6 +1234,11 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
               <div className="br-private__notes">
                 <span className="br-muted">
                   {t(
+                    'Through Zcash, no key needed: your coins become ZEC on your own shielded address, then, a day or more later, the wanted coin on a fresh address. The same coin can be on both sides.'
+                  )}
+                </span>
+                <span className="br-muted">
+                  {t(
                     'NEAR Confidential Intents: solvers settle inside NEAR, so on-chain nobody can tie your deposit to your payout. Your deposit, the payout, its amount and the receiver stay public — use a fresh receiver address.'
                   )}
                 </span>
@@ -1258,6 +1290,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           </div>
 
           <NextStepBar onSwap={(record, amount) => void startSecond(record, amount)} />
+          <ZcashNextBar onSwap={(record, left) => setZcashSecond({ record, left })} />
 
           {(loadError || chainsFallback) && (
             <div className="br-warn">
@@ -1269,7 +1302,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
           )}
           {!request && !loadError && <div className="br-muted br-pad">{t('Enter an amount to compare routes.')}</div>}
           {request && !ranking?.ranked.length && pending > 0 && <div className="br-muted br-pad">{t('Searching…')}</div>}
-          {request && !ranking?.ranked.length && pending === 0 && updatedAt && (
+          {request && !ranking?.ranked.length && pending === 0 && updatedAt && !zcash.way && (
             <div className="br-muted br-pad">
               {missingNames
                 ? t('No route yet — enter your {name} address; some services need it to quote.', { name: missingNames })
@@ -1283,7 +1316,7 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
                 ` ${t('{service} may take a smaller amount, but it limits requests now: press Refresh in a minute.', { service: smallerBusy })}`}
             </div>
           )}
-          {smaller && request && toToken && !ranking?.ranked.length && (
+          {smaller && request && toToken && !ranking?.ranked.length && !zcash.way && (
             <SmallerAmount
               amount={smaller.amount}
               route={smaller.route}
@@ -1297,6 +1330,8 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
             />
           )}
           {twoStepRoute && request && !ranking?.ranked.length && twoStepCard(twoStepRoute, request)}
+          {zcash.way && request && <ZcashCard way={zcash.way} req={request} onStart={() => setZcashOpen(zcash.way)} />}
+          {zcash.note && <div className="br-muted br-pad">{t('Private through Zcash')}: {t(zcash.note)}</div>}
           {request && missingNames && !!ranking?.ranked.length && (
             <div className="br-muted br-pad">
               {t(
@@ -1464,6 +1499,48 @@ export const BestRateApp: React.FC<ExchangeMountOptions> = ({ initialSettings, o
         ) : (
           <DepositPanel route={depositing} req={request} onClose={closeDeposit} />
         ))}
+
+      {zcashOpen && request && (
+        <ZcashFirstPanel
+          way={zcashOpen}
+          req={request}
+          saved={settings.zcashShielded ?? ''}
+          refund={fromAddress}
+          onSave={(address) => update({ zcashShielded: address })}
+          onStart={(deposit) => {
+            setZcashOpen(null);
+            setZcashDeposit(deposit);
+          }}
+          onClose={() => setZcashOpen(null)}
+        />
+      )}
+      {zcashSecond && (
+        <ZcashSecondPanel
+          record={zcashSecond.record}
+          left={zcashSecond.left}
+          chains={chains}
+          slippageBps={settings.slippageBps ?? 50}
+          resolveToken={resolveToken}
+          knownOn={knownOn}
+          onStart={(deposit) => {
+            setZcashSecond(null);
+            setZcashDeposit(deposit);
+          }}
+          onClose={() => setZcashSecond(null)}
+        />
+      )}
+      {zcashDeposit && (
+        <OneTimeDepositPanel
+          route={zcashDeposit.route}
+          req={zcashDeposit.req}
+          refundGuess={zcashDeposit.refund}
+          next={zcashDeposit.next}
+          stepOf={zcashDeposit.stepOf}
+          title={zcashDeposit.title}
+          notice={zcashDeposit.notice}
+          onClose={closeDeposit}
+        />
+      )}
 
       {executing && request && (
         <ExecutePanel
